@@ -1,6 +1,6 @@
 # Run makepkg from packaging/arch in the UColor repository.
 pkgname=ucolor
-pkgver=0.6.9
+pkgver=0.6.10
 pkgrel=1
 pkgdesc='Pick a screen color on X11 or Wayland'
 arch=('x86_64' 'aarch64')

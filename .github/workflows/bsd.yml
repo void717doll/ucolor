@@ -19,8 +19,7 @@ jobs:
       - uses: vmactions/freebsd-vm@v1
         if: matrix.os == 'FreeBSD'
         with:
-          prepare: pkg install -y rust python3 pkgconf libX11 libxcb libXcursor
-          run: sh .github/test-bsd.sh
+          run: sh .github/install-freebsd.sh && sh .github/test-bsd.sh
       - uses: vmactions/openbsd-vm@v1
         if: matrix.os == 'OpenBSD'
         with:
