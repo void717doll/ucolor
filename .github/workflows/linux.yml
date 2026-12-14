@@ -51,6 +51,45 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  deb:
+    name: Build ${{ matrix.distro.name }} ${{ matrix.platform.arch }} DEB
+    strategy:
+      fail-fast: false
+      matrix:
+        distro:
+          - { name: ubuntu-26.04, image: 'ubuntu:26.04' }
+          - { name: debian-13, image: 'debian:13' }
+        platform:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.platform.runner }}
+    container: ${{ matrix.distro.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install build and packaging tools
+        run: |
+          apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+          apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            ca-certificates git build-essential cargo pkg-config python3 dpkg-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev desktop-file-utils
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - run: make deb CARGO_FLAGS=--locked
+      - name: Install and check the package
+        run: |
+          test "$(dpkg-deb -f dist/*.deb Architecture)" = "${{ matrix.platform.arch }}"
+          apt-get -o Acquire::Retries=3 install -y --no-install-recommends ./dist/*.deb
+          ucolor --version
+          xcolor --help
+          desktop-file-validate /usr/share/applications/ucolor.desktop
+          test -s /usr/share/icons/hicolor/scalable/apps/ucolor.svg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ucolor-${{ matrix.distro.name }}-${{ matrix.platform.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+
   i686:
     runs-on: ubuntu-22.04
     env:

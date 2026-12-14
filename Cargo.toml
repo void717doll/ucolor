@@ -1,6 +1,6 @@
 [package]
 name = "xcolor"
-version = "0.6.7"
+version = "0.6.8"
 description = "Screen color picker for BSD, Linux, macOS and Windows"
 authors = [
   "Samuel Laurén <samuel.lauren@iki.fi>",
