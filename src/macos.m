@@ -132,7 +132,7 @@ static int circle(double *rgb, NSInteger size, NSInteger sample) {
 }
 
 int pick_color(double *rgb, size_t size, size_t sample) {
-    // Missing permission behaves like cancellation, before AppKit starts.
+    // Check every pick, including clicks from an already running menu bar app.
     if (!CGPreflightScreenCaptureAccess()) return 0;
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
@@ -173,6 +173,11 @@ typedef void (*PickAction)(void);
 @implementation UColorMenu
 - (void)pickColor:(id)sender {
     if (self.picking) return;
+    if (!CGPreflightScreenCaptureAccess()) {
+        self.item.button.toolTip = @"UColor needs Screen Recording access in System Settings to pick colors";
+        return;
+    }
+    self.item.button.toolTip = @"UColor — Pick a Color";
     self.picking = YES;
     dispatch_async(dispatch_get_main_queue(), ^{
         self.pick();
@@ -195,7 +200,6 @@ typedef void (*PickAction)(void);
 @end
 
 void run_menu_bar(PickAction pick) {
-    if (!CGPreflightScreenCaptureAccess()) return;
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyAccessory];

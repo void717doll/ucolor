@@ -16,11 +16,23 @@ int main(void) {
     @autoreleasepool {
         double untouched[] = {1, 2, 3};
         assert(pick_color(untouched, 255, 31) == 0);
-        run_menu_bar(NULL);
         assert(NSApp == nil);
         assert(untouched[0] == 1 && untouched[1] == 2 && untouched[2] == 3);
 
-        [NSApplication sharedApplication];
+        // Even with permission denied, tray startup must reach the app event loop.
+        __block BOOL started = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            started = NSApp.running;
+            [NSApp stop:nil];
+            [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0
+                context:nil subtype:0 data1:0 data2:0] atStart:YES];
+        });
+        run_menu_bar(NULL);
+        assert(started);
+        assert(pick_color(untouched, 255, 31) == 0);
+        assert(untouched[0] == 1 && untouched[1] == 2 && untouched[2] == 3);
+
         NSPanel *panel = lensPanel(255);
         assert(!panel.opaque && !panel.hasShadow);
         assert(panel.backgroundColor.alphaComponent == 0);
