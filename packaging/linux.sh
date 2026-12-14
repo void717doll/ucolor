@@ -22,7 +22,7 @@ if [[ $format == package || $format == tarball ]]; then
 fi
 
 if [[ $format == package || $format == deb ]]; then
-    arch=$(dpkg --print-architecture)
+    arch=$(dpkg-architecture -qDEB_HOST_ARCH)
     mkdir "$work/debian" "$stage/DEBIAN"
     printf 'Source: ucolor\n\nPackage: ucolor\nArchitecture: any\n' > "$work/debian/control"
     deps=$(cd "$work" && dpkg-shlibdeps -O "$stage/usr/bin/xcolor")

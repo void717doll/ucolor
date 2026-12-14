@@ -3,16 +3,14 @@ PREFIX = /usr/local
 CARGO_FLAGS =
 ROOT = $(DESTDIR)$(PREFIX)
 
-.PHONY: all target/release/xcolor install help package tarball deb rpm
+.PHONY: all install help package tarball deb rpm
 
-all: target/release/xcolor
-
-target/release/xcolor:
+all:
 	cargo build --release $(CARGO_FLAGS)
 
-install: target/release/xcolor
+install: all
 	mkdir -p "$(ROOT)/bin"
-	install -m755 target/release/xcolor "$(ROOT)/bin/xcolor"
+	install -m755 "target/$${CARGO_BUILD_TARGET:+$$CARGO_BUILD_TARGET/}release/xcolor" "$(ROOT)/bin/xcolor"
 	ln -sf xcolor "$(ROOT)/bin/ucolor"
 	set -e; man="$(ROOT)/share/man/man1"; \
 	if [ "$$(uname -s)" = OpenBSD ]; then man="$(ROOT)/man/man1"; fi; \

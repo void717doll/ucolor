@@ -52,24 +52,36 @@ jobs:
           if-no-files-found: error
 
   i686:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    env:
+      CARGO_BUILD_TARGET: i686-unknown-linux-gnu
+      PKG_CONFIG_ALLOW_CROSS: '1'
+      PKG_CONFIG_LIBDIR: /usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig
     steps:
       - uses: actions/checkout@v4
-      - name: Vendor the locked crates for Debian's offline build
+      - name: Install the 32-bit toolchain and X11 libraries
         run: |
-          mkdir -p .cargo
-          cargo vendor --locked > .cargo/config.toml
-      - name: Build and test on 32-bit Debian
+          sudo dpkg --add-architecture i386
+          sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+          sudo apt-get -o Acquire::Retries=3 install -y gcc-multilib pkg-config python3 \
+            libx11-dev:i386 libx11-xcb-dev:i386 libxcb1-dev:i386 libxcursor-dev:i386 \
+            dpkg-dev rpm rpm2cpio cpio util-linux
+          rustup target add "$CARGO_BUILD_TARGET"
+      - run: cargo test --locked
+      - name: Package for i386 Debian and i686 RPM
+        run: dpkg-architecture -ai386 -c 'linux32 make package CARGO_FLAGS=--locked'
+      - name: Verify package metadata and run the 32-bit executables
         run: |
-          docker run --rm --platform linux/386 -v "$PWD:/src" -w /src debian:bookworm bash -ec '
-            apt-get update
-            apt-get install -y build-essential cargo pkg-config python3 libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev rpm util-linux
-            test "$(dpkg --print-architecture)" = i386
-            cargo test --locked --offline
-            linux32 make package CARGO_FLAGS="--locked --offline"
-            test "$(dpkg-deb -f dist/*.deb Architecture)" = i386
-            test "$(rpm -qp --qf "%{ARCH}" dist/*.rpm)" = i686
-            target/release/xcolor --version'
+          test "$(dpkg-deb -f dist/*.deb Architecture)" = i386
+          test "$(rpm -qp --qf '%{ARCH}' dist/*.rpm)" = i686
+          mkdir deb rpm archive
+          dpkg-deb -x dist/*.deb deb
+          rpm2cpio dist/*.rpm | (cd rpm && cpio -id)
+          tar -xzf dist/*.tar.gz -C archive
+          for root in deb rpm archive; do
+            readelf -h "$root/usr/bin/xcolor" | grep -q ELF32
+            "$root/usr/bin/ucolor" --version
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ucolor-linux-i686
