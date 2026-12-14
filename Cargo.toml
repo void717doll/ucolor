@@ -1,7 +1,7 @@
 [package]
 name = "xcolor"
-version = "0.5.1"
-description = "Lightweight color picker for X11"
+version = "0.6.0"
+description = "Screen color picker for Linux and macOS"
 authors = [
   "Samuel Laurén <samuel.lauren@iki.fi>",
   "Callum Osmotherly <acheronfail@gmail.com>"
@@ -10,8 +10,7 @@ license = "MIT"
 readme = "README.md"
 categories = ["command-line-utilities"]
 keywords = ["color", "utility", "color-picker", "x11"]
-homepage = "https://github.com/Soft/xcolor"
-repository = "https://github.com/Soft/xcolor"
+repository = "https://github.com/void717doll/ucolor"
 build = "build.rs"
 exclude = ["_config.yml"]
 edition = "2018"
@@ -20,14 +19,16 @@ edition = "2018"
 anyhow = "1"
 nom = "7"
 clap = "2"
-nix = "0.22"
-lazy_static = "1"
 
-[dependencies.x11]
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+lazy_static = "1"
+nix = "0.22"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies.x11]
 version = "2"
 features = ["xlib", "xcursor"]
 
-[dependencies.xcb]
+[target.'cfg(not(target_os = "macos"))'.dependencies.xcb]
 version = "0.9"
 features = ["xlib_xcb"]
 
@@ -37,6 +38,3 @@ clap = "2"
 [profile.release]
 lto = true
 panic = "abort"
-
-[badges]
-travis-ci = { repository = "Soft/xcolor" }

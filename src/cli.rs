@@ -42,7 +42,7 @@ pub fn get_cli() -> App<'static, 'static> {
                 .long("scale")
                 .takes_value(true)
                 .value_name("SCALE")
-                .help("Scale of magnification (defaults to 8)"),
+                .help("X11 magnification (defaults to 8)"),
         )
         .arg(
             Arg::with_name("preview_size")
@@ -50,6 +50,6 @@ pub fn get_cli() -> App<'static, 'static> {
                 .long("preview-size")
                 .takes_value(true)
                 .value_name("PREVIEW_SIZE")
-                .help("Size of preview, must be odd (defaults to 255)"),
+                .help("X11 preview width, rounded up to odd (default 255)"),
         )
 }

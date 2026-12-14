@@ -1,0 +1,47 @@
+name: Linux packages
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep the older glibc baseline available on both architectures.
+        runner: [ubuntu-22.04, ubuntu-22.04-arm, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config python3 libx11-dev \
+            libx11-xcb-dev libxcb1-dev libxcursor-dev desktop-file-utils dpkg-dev rpm rpm2cpio cpio
+      - run: cargo test --locked
+      - run: make package CARGO_FLAGS=--locked
+      - name: Check packaged commands, launchers and icons
+        shell: bash
+        run: |
+          mkdir deb rpm archive
+          dpkg-deb -x dist/*.deb deb
+          rpm2cpio dist/*.rpm | (cd rpm && cpio -id)
+          tar -xzf dist/*.tar.gz -C archive
+          for root in deb rpm archive; do
+            "$root/usr/bin/xcolor" --version
+            "$root/usr/bin/ucolor" --help
+            desktop-file-validate "$root/usr/share/applications/ucolor.desktop"
+            test -s "$root/usr/share/icons/hicolor/scalable/apps/ucolor.svg"
+          done
+      - name: Install the RPM on Fedora
+        if: matrix.runner == 'ubuntu-22.04'
+        run: |
+          docker run --rm -v "$PWD/dist:/packages:ro" fedora:latest \
+            bash -ec 'dnf install -y /packages/*.rpm && ucolor --version'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ucolor-${{ matrix.runner }}
+          path: dist/
+          if-no-files-found: error

@@ -1,15 +1,28 @@
 '\" t
-.TH XCOLOR 1 2018
+.TH XCOLOR 1 "December 14, 2026"
 .SH NAME
-xcolor \- lightweight color picker for X11
+xcolor, ucolor \- pick a screen color on X11, Wayland or macOS
 .SH SYNOPSIS
 .B xcolor
-[\fB\-f\fR \fINAME\fR | \fB\-c\fR \fIFORMAT\fR] [\fB\-s\fR [\fISELECTION\fR]] [\fB\-S\fR \fISCALE\fR] [\fB\-P\fR \fIPREVIEW_SIZE\fR] [\fB\-v\fR] [\fB\-h\fR]
+[\fB\-f\fR \fINAME\fR | \fB\-c\fR \fIFORMAT\fR]
+[\fB\-s\fR [\fISELECTION\fR]]
+[\fB\-S\fR \fISCALE\fR] [\fB\-P\fR \fIPREVIEW_SIZE\fR]
+[\fB\-V\fR] [\fB\-h\fR]
+.br
+.B ucolor
+[options]
 .SH DESCRIPTION
-\fBxcolor\fR is a lightweight color picker for X11. Use mouse to select
-colors visible anywhere on the screen to get their RGB representation.
+The commands \fBxcolor\fR and \fBucolor\fR accept the same options.
+Pick a color to print its value to standard output as a single line.
+Cancelling the picker prints nothing.
+The desktop launcher and UColor.app copy the color to the clipboard by default.
 .PP
-By default, the selected color is printed to the standard output.
+On Linux, UColor uses Wayland when \fBWAYLAND_DISPLAY\fR is nonempty
+or \fBXDG_SESSION_TYPE\fR is \fBwayland\fR.
+Otherwise it uses X11.
+The Wayland picker uses the desktop portal through Python 3 and PyGObject.
+If the portal fails, UColor tries \fBhyprpicker\fR.
+On macOS, UColor uses the system color sampler.
 .SH OPTIONS
 .TP
 .BI \-f " NAME\fR,\fP " \-\-format " NAME"
@@ -22,17 +35,20 @@ Specify template for custom output format. See \fBCUSTOM FORMATTING\fR for an
 explanation of template syntax. Conflicts with \fB\-\-format\fR.
 .TP
 .BI \-s " \fR[\fPSELECTION\fR]\fP\fR,\fP " \-\-selection " \fR[\fPSELECTION\fR]\fP"
-Save output to X11 selection. Possible values for \fISELECTION\fR are
-\fBclipboard\fR, \fBprimary\fR and \fBsecondary\fR. If \fISELECTION\fR
-is not supplied, \fBclipboard\fR is used.
+Copy the formatted color to the selected destination instead of printing it.
+The default, \fBclipboard\fR, works on all platforms.
+X11 also supports \fBprimary\fR and \fBsecondary\fR.
+Wayland requires \fBwl\-copy\fR and supports \fBprimary\fR
+if the compositor provides it.
 .TP
-.BR \-S ", " \-\-scale
-Magnification scale of the picker, defaults to 8
+.BI \-S " SCALE\fR,\fP " \-\-scale " SCALE"
+Set the X11 preview magnification to a positive integer (default 8).
 .TP
-.BR \-P ", " \-\-preview\-size
-Pixel size of the picker, defaults to 255
+.BI \-P " PREVIEW_SIZE\fR,\fP " \-\-preview\-size " PREVIEW_SIZE"
+Set the X11 preview width in pixels (default 255).
+The width must be between 1 and 32767. Even widths round up to the next odd number.
 .TP
-.BR \-v ", " \-\-version
+.BR \-V ", " \-\-version
 Print version information and exit.
 .TP
 .BR \-h ", " \-\-help
@@ -109,9 +125,8 @@ padded with zeroes to be sixteen characters long.
 .SH ENVIRONMENT
 .TP
 .I XCOLOR_FOREGROUND
-Disable daemon mode. Because of the way selections work in X11, \fBxcolor\fR
-forks into background when \fB\-\-selection\fR mode is used. This behavior can
-be disabled by defining \fIXCOLOR_FOREGROUND\fR environment variable.
+Set this variable to keep the X11 selection owner or Wayland
+\fBwl\-copy\fR process in the foreground when using \fB\-s\fR.
 .SH AUTHORS
 Samuel Laurén <samuel.lauren@iki.fi>
 Callum Osmotherly <acheronfail@gmail.com>

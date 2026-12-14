@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=UColor
+GenericName=Color Picker
+Comment=Pick a screen color and copy its hex value
+Keywords=color;picker;eyedropper;
+Exec=ucolor -s
+Icon=ucolor
+Terminal=false
+Type=Application
+Categories=Graphics;Utility;

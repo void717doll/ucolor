@@ -1,7 +1,7 @@
+#[cfg(not(target_os = "macos"))]
 use anyhow::{anyhow, Result};
-use std;
-use xcb::xproto;
-use xcb::Connection;
+#[cfg(not(target_os = "macos"))]
+use xcb::{xproto, Connection};
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct ARGB {
@@ -83,6 +83,7 @@ impl From<ARGB> for u32 {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 pub fn window_rect(
     conn: &Connection,
     window: xproto::Window,
@@ -96,7 +97,7 @@ pub fn window_rect(
         y,
         width,
         height,
-        std::u32::MAX,
+        u32::MAX,
     )
     .get_reply()?;
 

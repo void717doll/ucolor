@@ -1,22 +1,27 @@
+#[cfg(not(target_os = "macos"))]
 mod atoms;
 mod cli;
 mod color;
+#[cfg(not(target_os = "macos"))]
 mod draw;
 mod format;
+#[cfg(not(target_os = "macos"))]
 mod location;
+#[cfg(not(target_os = "macos"))]
 mod pixel;
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "wayland.rs")]
+mod platform;
+#[cfg(not(target_os = "macos"))]
 mod selection;
+#[cfg(not(target_os = "macos"))]
 mod util;
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use clap::{value_t, ArgMatches, ErrorKind};
-use nix::unistd::ForkResult;
-use xcb::base::Connection;
 
 use crate::cli::get_cli;
 use crate::format::{Format, FormatColor, FormatString};
-use crate::location::wait_for_location;
-use crate::selection::{into_daemon, set_selection, Selection};
 
 const DEFAULT_PREVIEW_SIZE: u32 = 256 - 1;
 const DEFAULT_SCALE: u32 = 8;
@@ -52,11 +57,68 @@ fn run(args: &ArgMatches) -> Result<()> {
             _ => error(&format!("{}", e)),
         });
 
-    let selection = args.values_of("selection").and_then(|mut v| {
-        v.next()
-            .map_or(Some(Selection::Clipboard), |v| v.parse::<Selection>().ok())
-    });
-    let use_selection = selection.is_some();
+    if scale == 0 || preview_size == 0 {
+        error("Scale and preview size must be positive");
+    }
+    let selection = args
+        .is_present("selection")
+        .then(|| args.value_of("selection").unwrap_or("clipboard"));
+
+    #[cfg(target_os = "macos")]
+    {
+        let selection = selection.or_else(|| {
+            let exe = std::env::current_exe().ok()?;
+            exe.parent()?
+                .ends_with("Contents/MacOS")
+                .then_some("clipboard")
+        });
+        if matches!(selection, Some("primary" | "secondary")) {
+            anyhow::bail!("macOS only supports the clipboard");
+        }
+        native(formatter, selection)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if std::env::var_os("WAYLAND_DISPLAY").map_or(false, |v| !v.is_empty())
+            || std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
+        {
+            if selection == Some("secondary") {
+                anyhow::bail!("Wayland does not support the secondary selection");
+            }
+            return native(formatter, selection);
+        }
+        x11(formatter, selection, preview_size, scale)
+    }
+}
+
+fn native(formatter: &dyn FormatColor, selection: Option<&str>) -> Result<()> {
+    if let Some(color) = platform::pick()? {
+        let output = formatter.format(color);
+        if let Some(target) = selection {
+            platform::copy(target, &output)?;
+        } else {
+            println!("{}", output);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn x11(
+    formatter: &dyn FormatColor,
+    selection: Option<&str>,
+    preview_size: u32,
+    scale: u32,
+) -> Result<()> {
+    use crate::location::wait_for_location;
+    use crate::selection::{into_daemon, set_selection};
+    use nix::unistd::ForkResult;
+    use xcb::base::Connection;
+
+    if preview_size > i16::MAX as u32 {
+        anyhow::bail!("X11 preview width exceeds 32767 pixels");
+    }
+    let selection = selection.map(str::parse).transpose()?;
     let background = std::env::var("XCOLOR_FOREGROUND").is_err();
 
     let mut in_parent = true;
@@ -68,13 +130,13 @@ fn run(args: &ArgMatches) -> Result<()> {
             .get_setup()
             .roots()
             .nth(screen as usize)
-            .ok_or_else(|| anyhow!("Could not find screen"))?;
+            .ok_or_else(|| anyhow::anyhow!("Could not find screen"))?;
         let root = screen.root();
 
         if let Some(color) = wait_for_location(&conn, &screen, preview_size, scale)? {
             let output = formatter.format(color);
 
-            if use_selection {
+            if let Some(selection) = selection {
                 if background {
                     in_parent = match into_daemon()? {
                         ForkResult::Parent { .. } => true,
@@ -83,7 +145,7 @@ fn run(args: &ArgMatches) -> Result<()> {
                 }
 
                 if !(background && in_parent) {
-                    set_selection(&conn, root, &selection.unwrap(), &output)?;
+                    set_selection(&conn, root, &selection, &output)?;
                 }
             } else {
                 println!("{}", output);
@@ -101,7 +163,7 @@ fn run(args: &ArgMatches) -> Result<()> {
 fn main() {
     let args = get_cli().get_matches();
     if let Err(err) = run(&args) {
-        eprintln!("error: {}", err);
+        eprintln!("error: {:#}", err);
         std::process::exit(1);
     }
 }

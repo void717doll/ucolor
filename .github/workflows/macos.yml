@@ -1,0 +1,40 @@
+name: macOS packages
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            minimum: '11.0'
+          - runner: macos-15-intel
+            arch: x86_64
+            minimum: '10.15'
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.minimum }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - run: make package CARGO_FLAGS=--locked
+      - name: Check architecture, deployment target and archive
+        run: |
+          lipo target/release/xcolor -verify_arch ${{ matrix.arch }}
+          minimum=$(xcrun vtool -show-build target/release/xcolor | awk '$1 == "minos" {print $2}')
+          test "$minimum" = "$MACOSX_DEPLOYMENT_TARGET"
+          unzip -t dist/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ucolor-macos-${{ matrix.arch }}
+          path: dist/*.zip
+          if-no-files-found: error

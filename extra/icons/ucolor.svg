@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>UColor</title>
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1">
+      <stop stop-color="#2b2d48"/>
+      <stop offset="1" stop-color="#101122"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2=".35">
+      <stop stop-color="#ff597f"/>
+      <stop offset=".32" stop-color="#ffae49"/>
+      <stop offset=".65" stop-color="#e1f25a"/>
+      <stop offset="1" stop-color="#34e5d6"/>
+    </linearGradient>
+  </defs>
+  <rect x="60" y="60" width="904" height="904" rx="214" fill="url(#tile)"/>
+  <path d="M298 296V542a214 214 0 0 0 428 0v-36" fill="none" stroke="url(#ink)" stroke-width="144" stroke-linecap="round"/>
+  <g transform="translate(-14 -22) rotate(40 630 360)">
+    <path d="M552 337v207l52 56v34h52v-34l52-56V337" stroke="white" stroke-width="34" stroke-linejoin="round" fill="#22253d"/>
+    <path d="M588 436l84-70v168l-42 45-42-45z" fill="#58caff"/>
+    <path d="M548 290v-88a82 82 0 0 1 164 0v88h24a32 32 0 0 1 0 64H524a32 32 0 0 1 0-64z" fill="white"/>
+  </g>
+</svg>

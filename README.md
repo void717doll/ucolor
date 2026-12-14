@@ -1,96 +1,74 @@
-# xcolor 🌈
+<img align="right" width="112" alt="UColor" src="extra/icons/ucolor.svg">
 
-[![Build Status](https://api.travis-ci.org/Soft/xcolor.svg?branch=master)](https://travis-ci.org/Soft/xcolor)
-[![Latest Version](https://img.shields.io/crates/v/xcolor.svg)](https://crates.io/crates/xcolor)
-[![GitHub release](https://img.shields.io/github/release/Soft/xcolor.svg)](https://github.com/Soft/xcolor/releases)
-[![dependency status](https://deps.rs/repo/github/soft/xcolor/status.svg)](https://deps.rs/repo/github/soft/xcolor)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+# UColor
 
-<img align="right" width="250" src="https://raw.githubusercontent.com/Soft/xcolor/master/extra/screenshot.png">
+Pick a screen color on Linux or macOS. Open UColor from your applications
+menu to copy the hex value, or run it in a terminal to print the value.
+Existing `xcolor` scripts work with the same options and output formats.
 
-Lightweight color picker for X11. Use mouse to select colors visible anywhere on
-the screen to get their RGB representation.
-
-## Installation
-
-### Using Cargo
-
-`xcolor` can be installed using
-[cargo](https://doc.rust-lang.org/stable/cargo/):
-
-``` shell
-cargo install xcolor
+```sh
+ucolor                     # print a hex color
+ucolor -s                  # copy it to the clipboard
+xcolor -f rgb              # print rgb(255, 0, 100)
+ucolor -c '%{r},%{g},%{b}' # print 255,0,100
 ```
 
-Building and running `xcolor` requires [xcb](https://xcb.freedesktop.org) and
-[Xlib](https://www.x.org/wiki/) libraries to be present.
+## Install
 
-To get the latest development version of `xcolor`, you can direct cargo to
-install from the git repository:
+Download an artifact for your system from a successful
+[build](https://github.com/void717doll/ucolor/actions) and extract the artifact ZIP.
 
-``` shell
-cargo install --git 'https://github.com/Soft/xcolor.git'
+- Debian or Ubuntu — run `sudo apt install ./ucolor_*.deb`.
+- Fedora — run `sudo dnf install ./ucolor-*.rpm`.
+- Other Linux distributions — extract the tarball and run `./usr/bin/ucolor`
+  from the extracted directory. Install the X11, XCB, X11-XCB and Xcursor runtime libraries.
+- macOS — unzip the macOS archive. Move UColor.app to Applications.
+  For scripts, keep the standalone `ucolor` and `xcolor` together on your PATH.
+  The app is signed locally and isn't notarized by Apple.
+
+The Linux packages include `xcolor` and conflict with a separate installation
+of that package. The tarball lets you try UColor without replacing it.
+
+## Desktop support
+
+- **Wayland** uses your desktop's PickColor portal through system Python 3
+  and PyGObject. Install a portal backend for your desktop. If the portal
+  fails, UColor tries `hyprpicker`. Clipboard output needs `wl-copy` from
+  `wl-clipboard`. Use `-s primary` if the compositor supports it.
+- **X11** uses the original xcolor picker. Set magnification with `-S`
+  (default 8) and preview width with `-P` (default 255 pixels).
+  Even widths round up to the next odd number. X11 also supports
+  `-s primary` and `-s secondary`.
+- **macOS** uses the system color sampler and copies to the general clipboard.
+  Builds target macOS 10.15 on Intel and 11 on Apple Silicon.
+
+Wayland and macOS control their own previews. On Linux, set
+`XCOLOR_FOREGROUND=1` to keep the clipboard process in the foreground.
+A cancelled pick produces no color. Scripts can check for an empty result.
+
+```sh
+color=$(ucolor) || exit 1
+[ -n "$color" ] && printf 'Selected %s\n' "$color"
 ```
 
-Installing `xcolor` with cargo will not install its manual page or desktop file.
-To also install these additional files, invoke `make install` in the project
-directory. By default, the install script will place the files under
-`/usr/local/` hierarchy.
+## Build from source
 
-### Arch Linux
+Install Rust with Cargo and Make. On macOS, install Xcode Command Line Tools.
+On Debian or Ubuntu, install the build dependencies with
+`sudo apt install build-essential pkg-config python3 libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev`.
+On Fedora, install `gcc make pkgconf-pkg-config python3 libX11-devel libxcb-devel libXcursor-devel`.
 
-`xcolor` is available in the Arch Linux [community repository](https://archlinux.org/packages/community/x86_64/xcolor/). To install it with [pacman](https://wiki.archlinux.org/title/Pacman):
-
-``` shell
-pacman -S xcolor
+```sh
+cargo test --locked
+make
+./target/release/xcolor
+make install PREFIX="$HOME/.local"
 ```
 
-## Usage
-
-Simply invoke the `xcolor` command to select a color. The selected color will be
-printed to the standard output.
-
-``` text
-xcolor 0.5.0
-Samuel Laurén <samuel.lauren@iki.fi>:Callum Osmotherly <acheronfail@gmail.com>
-Lightweight color picker for X11
-
-USAGE:
-    xcolor [OPTIONS]
-
-FLAGS:
-    -h, --help       Prints help information
-    -V, --version    Prints version information
-
-OPTIONS:
-    -c, --custom <FORMAT>                Custom output format
-    -f, --format <NAME>                  Output format (defaults to hex) [possible values: hex, HEX, hex!, HEX!, plain,
-                                         rgb]
-    -P, --preview-size <PREVIEW_SIZE>    Size of preview, must be odd (defaults to 255)
-    -S, --scale <SCALE>                  Scale of magnification (defaults to 8)
-    -s, --selection <SELECTION>          Output to selection (defaults to clipboard) [possible values: primary,
-                                         secondary, clipboard]
-```
-
-## Saving to Selection
-
-By default, the selected color is printed to the standard output. By specifying
-the `-s` flag, `xcolor` can be instructed to instead save the color to X11's
-selection. The selection to use can be specified as an argument. Possible
-selection values are `clipboard` (the default), `primary`, and `secondary`.
-
-Because of the way selections work in X11, `xcolor` forks into background when
-`-s` mode is used. This behavior can be disabled by defining `XCOLOR_FOREGROUND`
-environment variable.
-
-## Color Preview
-
-The `-S` or `--scale` flag controls the upscaling (or zoom) of the preview. By
-default it is set to `8` which indicates an 8x zoom level.
-
-The `-P` or `--preview-size` flag controls the size of the preview in pixels. So
-that the preview always has a center pixel this number must be odd, if an even
-number is passed then it will be changed to the next odd number.
+Run `make package` to write archives to `dist/`. On Linux, install
+`dpkg-dev` and `rpm` on Debian or Ubuntu to build all formats.
+Use `make deb`, `make rpm` (requires `rpm-build` on Fedora), or
+`make tarball` for one format.
 
 ## Formatting
 
@@ -153,4 +131,4 @@ and padded with zeroes to be sixteen characters long.
 
 ## Issues
 
-Bugs & Issues should be reported at [GitHub](https://github.com/Soft/xcolor/issues).
+Bugs & Issues should be reported at [GitHub](https://github.com/void717doll/ucolor/issues).
