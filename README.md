@@ -26,11 +26,11 @@ Open UColor.app on macOS, double-click ucolor.exe in Windows Explorer, or
 launch UColor from the Linux applications menu. Each pick copies the hex
 value without a trailing newline. Nothing starts at login.
 
-Click the circular icon to pick. Press **Esc** to cancel without changing
+Click the eyedropper icon to pick. Press **Esc** to cancel without changing
 the clipboard. The icon stays available until you right-click and choose
 **Quit UColor**.
 
-On macOS, grant Screen Recording access before picking a color. KDE uses its
+On macOS, the first pick requests Screen Recording access. KDE uses its
 built-in tray. GNOME needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
 If a click opens the panel menu, choose **Pick a Color** or middle-click
 the icon to pick directly. Without a tray host, UColor opens the picker once.
@@ -72,8 +72,9 @@ Even widths round up to the next odd number.
   Clipboard output needs `wl-copy` from `wl-clipboard`. Use `-s primary`
   if the compositor supports it.
 - **macOS** shows the menu bar icon without Screen Recording access.
-  To pick colors, grant access to UColor or the terminal running it in
-  System Settings under Privacy & Security. UColor never prompts for permission.
+  Click the eyedropper to request access. If no prompt appears, click again
+  to open Screen Recording settings and enable UColor. Terminal commands
+  stay quiet and need permission for the terminal running them.
   Once authorized, it removes temporary snapshots after loading them.
 - **Windows** uses the circular cursor over the desktop. Press Escape or
   right-click to cancel.

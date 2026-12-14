@@ -1,9 +1,18 @@
 // Exercise AppKit without capturing the desktop or displaying the panel.
 #import <AppKit/AppKit.h>
 #define CGPreflightScreenCaptureAccess() false
-#pragma clang poison CGRequestScreenCaptureAccess NSColorSampler
+static int requests;
+#define CGRequestScreenCaptureAccess() (++requests, false)
+#pragma clang poison NSColorSampler
 #import "../src/macos.m"
 #include <assert.h>
+
+static int settingsOpened;
+@interface TestMenu : UColorMenu
+@end
+@implementation TestMenu
+- (void)openScreenSettings:(id)sender { settingsOpened++; }
+@end
 
 // Rust tests cover the full circle. A single opaque pixel tests the AppKit boundary.
 void render_preview(const uint8_t *rgb, uint8_t *output, size_t size, size_t sample) {
@@ -29,7 +38,12 @@ int main(void) {
                 context:nil subtype:0 data1:0 data2:0] atStart:YES];
         });
         run_menu_bar(NULL);
-        assert(started);
+        assert(started && requests == 0);
+        TestMenu *menu = [TestMenu new];
+        [menu pickColor:nil];
+        assert(requests == 1 && settingsOpened == 0 && !menu.picking);
+        [menu pickColor:nil];
+        assert(requests == 1 && settingsOpened == 1 && !menu.picking);
         assert(pick_color(untouched, 255, 31) == 0);
         assert(untouched[0] == 1 && untouched[1] == 2 && untouched[2] == 3);
 

@@ -168,14 +168,27 @@ typedef void (*PickAction)(void);
 @property(nonatomic, strong) NSStatusItem *item;
 @property(nonatomic) PickAction pick;
 @property(nonatomic) BOOL picking;
+@property(nonatomic) BOOL requestedAccess;
 @end
 
 @implementation UColorMenu
+- (void)openScreenSettings:(id)sender {
+    NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"];
+    [NSWorkspace.sharedWorkspace openURL:url];
+}
+
 - (void)pickColor:(id)sender {
     if (self.picking) return;
     if (!CGPreflightScreenCaptureAccess()) {
-        self.item.button.toolTip = @"UColor needs Screen Recording access in System Settings to pick colors";
-        return;
+        if (self.requestedAccess) {
+            [self openScreenSettings:sender];
+            return;
+        }
+        self.requestedAccess = YES;
+        if (!CGRequestScreenCaptureAccess()) {
+            self.item.button.toolTip = @"Click to open Screen Recording settings for UColor";
+            return;
+        }
     }
     self.item.button.toolTip = @"UColor — Pick a Color";
     self.picking = YES;
@@ -193,6 +206,9 @@ typedef void (*PickAction)(void);
     }
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"UColor"];
     [menu addItemWithTitle:@"Pick a Color" action:@selector(pickColor:) keyEquivalent:@""].target = self;
+    if (!CGPreflightScreenCaptureAccess()) {
+        [menu addItemWithTitle:@"Screen Recording Settings…" action:@selector(openScreenSettings:) keyEquivalent:@""].target = self;
+    }
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit UColor" action:@selector(terminate:) keyEquivalent:@"q"].target = NSApp;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSMaxY(button.bounds)) inView:button];
@@ -207,7 +223,14 @@ void run_menu_bar(PickAction pick) {
         menu.pick = pick;
         menu.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
         NSStatusBarButton *button = menu.item.button;
-        NSImage *icon = [NSImage imageNamed:@"ucolor-tray"] ?: [app.applicationIconImage copy];
+        NSImage *icon = [[NSImage imageNamed:@"ucolor-tray"] copy];
+        if (!icon) {
+            if (@available(macOS 11.0, *)) {
+                icon = [NSImage imageWithSystemSymbolName:@"eyedropper" accessibilityDescription:@"UColor"];
+            }
+        }
+        if (icon) icon.template = YES;
+        else icon = [app.applicationIconImage copy];
         icon.size = NSMakeSize(18, 18);
         button.image = icon;
         button.toolTip = @"UColor — Pick a Color";
