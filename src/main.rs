@@ -19,12 +19,54 @@ mod util;
 
 use anyhow::Result;
 use clap::{value_t, ArgMatches, ErrorKind};
+use std::ffi::OsString;
 
 use crate::cli::get_cli;
 use crate::format::{Format, FormatColor, FormatString};
 
 const DEFAULT_PREVIEW_SIZE: u32 = 256 - 1;
 const DEFAULT_SCALE: u32 = 8;
+
+// Clap would otherwise parse -clipboard as -c with the template "lipboard".
+fn normalize_flag(arg: OsString) -> OsString {
+    if arg == "-clipboard" {
+        "--clipboard".into()
+    } else {
+        arg
+    }
+}
+
+fn destination<'a>(args: &'a ArgMatches) -> Option<&'a str> {
+    if args.is_present("clipboard") || args.is_present("selection") {
+        Some(args.value_of("selection").unwrap_or("clipboard"))
+    } else {
+        None
+    }
+}
+
+fn without_newline(text: &str) -> &str {
+    text.trim_end_matches(&['\r', '\n'][..])
+}
+
+fn print_color(text: &str, no_newline: bool) {
+    if no_newline {
+        print!("{}", without_newline(text));
+    } else {
+        println!("{}", text);
+    }
+}
+
+#[test]
+fn clipboard_output() {
+    for flag in ["-clipboard", "--clipboard", "-s", "--selection"] {
+        let args = get_cli()
+            .get_matches_from_safe(["xcolor".into(), normalize_flag(flag.into())].iter())
+            .unwrap();
+        assert_eq!(destination(&args), Some("clipboard"));
+    }
+    assert_eq!(without_newline("#00ff80\r\n"), "#00ff80");
+    assert_eq!(without_newline("r\ng \n"), "r\ng ");
+}
 
 fn run(args: &ArgMatches) -> Result<()> {
     fn error(message: &str) -> ! {
@@ -60,9 +102,8 @@ fn run(args: &ArgMatches) -> Result<()> {
     if scale == 0 || preview_size == 0 {
         error("Scale and preview size must be positive");
     }
-    let selection = args
-        .is_present("selection")
-        .then(|| args.value_of("selection").unwrap_or("clipboard"));
+    let selection = destination(args);
+    let no_newline = args.is_present("no-newline");
 
     #[cfg(target_os = "macos")]
     {
@@ -75,7 +116,7 @@ fn run(args: &ArgMatches) -> Result<()> {
         if matches!(selection, Some("primary" | "secondary")) {
             anyhow::bail!("macOS only supports the clipboard");
         }
-        native(formatter, selection)
+        native(formatter, selection, no_newline)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -85,19 +126,19 @@ fn run(args: &ArgMatches) -> Result<()> {
             if selection == Some("secondary") {
                 anyhow::bail!("Wayland does not support the secondary selection");
             }
-            return native(formatter, selection);
+            return native(formatter, selection, no_newline);
         }
-        x11(formatter, selection, preview_size, scale)
+        x11(formatter, selection, preview_size, scale, no_newline)
     }
 }
 
-fn native(formatter: &dyn FormatColor, selection: Option<&str>) -> Result<()> {
+fn native(formatter: &dyn FormatColor, selection: Option<&str>, no_newline: bool) -> Result<()> {
     if let Some(color) = platform::pick()? {
         let output = formatter.format(color);
         if let Some(target) = selection {
-            platform::copy(target, &output)?;
+            platform::copy(target, without_newline(&output))?;
         } else {
-            println!("{}", output);
+            print_color(&output, no_newline);
         }
     }
     Ok(())
@@ -109,6 +150,7 @@ fn x11(
     selection: Option<&str>,
     preview_size: u32,
     scale: u32,
+    no_newline: bool,
 ) -> Result<()> {
     use crate::location::wait_for_location;
     use crate::selection::{into_daemon, set_selection};
@@ -145,10 +187,10 @@ fn x11(
                 }
 
                 if !(background && in_parent) {
-                    set_selection(&conn, root, &selection, &output)?;
+                    set_selection(&conn, root, &selection, without_newline(&output))?;
                 }
             } else {
-                println!("{}", output);
+                print_color(&output, no_newline);
             }
         }
     }
@@ -161,7 +203,7 @@ fn x11(
 }
 
 fn main() {
-    let args = get_cli().get_matches();
+    let args = get_cli().get_matches_from(std::env::args_os().map(normalize_flag));
     if let Err(err) = run(&args) {
         eprintln!("error: {:#}", err);
         std::process::exit(1);

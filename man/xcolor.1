@@ -5,7 +5,7 @@ xcolor, ucolor \- pick a screen color on X11, Wayland or macOS
 .SH SYNOPSIS
 .B xcolor
 [\fB\-f\fR \fINAME\fR | \fB\-c\fR \fIFORMAT\fR]
-[\fB\-s\fR [\fISELECTION\fR]]
+[\fB\-clipboard\fR | \fB\-s\fR [\fISELECTION\fR]] [\fB\-n\fR]
 [\fB\-S\fR \fISCALE\fR] [\fB\-P\fR \fIPREVIEW_SIZE\fR]
 [\fB\-V\fR] [\fB\-h\fR]
 .br
@@ -33,6 +33,13 @@ explanation of different formatting options. Conflicts with \fB\-\-custom\fR.
 .BI \-c " FORMAT\fR,\fP " \-\-custom " FORMAT"
 Specify template for custom output format. See \fBCUSTOM FORMATTING\fR for an
 explanation of template syntax. Conflicts with \fB\-\-format\fR.
+.TP
+.B \-clipboard
+Copy the formatted color without a trailing newline. Print nothing.
+This is equivalent to \fB\-s clipboard\fR.
+.TP
+.BR \-n ", " \-\-no\-newline
+Print the color without a trailing newline.
 .TP
 .BI \-s " \fR[\fPSELECTION\fR]\fP\fR,\fP " \-\-selection " \fR[\fPSELECTION\fR]\fP"
 Copy the formatted color to the selected destination instead of printing it.

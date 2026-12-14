@@ -8,10 +8,13 @@ Existing `xcolor` scripts work with the same options and output formats.
 
 ```sh
 ucolor                     # print a hex color
-ucolor -s                  # copy it to the clipboard
+ucolor -clipboard         # copy without a trailing newline or terminal output
+ucolor -n                  # print without a trailing newline
 xcolor -f rgb              # print rgb(255, 0, 100)
 ucolor -c '%{r},%{g},%{b}' # print 255,0,100
 ```
+
+`-s` is shorthand for `-clipboard`. Use `-n` or `--no-newline` when piping to another command.
 
 ## Install
 

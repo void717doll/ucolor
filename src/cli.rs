@@ -26,6 +26,18 @@ pub fn get_cli() -> App<'static, 'static> {
                 .conflicts_with("format"),
         )
         .arg(
+            Arg::with_name("clipboard")
+                .long("clipboard")
+                .help("Copy without a trailing newline or terminal output (also -clipboard)")
+                .conflicts_with("selection"),
+        )
+        .arg(
+            Arg::with_name("no-newline")
+                .short("n")
+                .long("no-newline")
+                .help("Print the color without a trailing newline"),
+        )
+        .arg(
             Arg::with_name("selection")
                 .short("s")
                 .long("selection")
