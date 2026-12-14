@@ -6,6 +6,11 @@ use anyhow::{ensure, Context, Result};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+pub fn active() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").map_or(false, |v| !v.is_empty())
+        || std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
+}
+
 fn parse_pick(output: &[u8]) -> Result<Option<ARGB>> {
     let value = std::str::from_utf8(output)?.trim();
     if value.is_empty() {

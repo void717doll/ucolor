@@ -1,11 +1,23 @@
 // Exercise AppKit without capturing the desktop or displaying the panel.
 #import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
+#include <assert.h>
+
+// Check registration without taking a shortcut away from a running copy.
+static BOOL registered;
+static OSStatus registerShortcut(UInt32 key, UInt32 modifiers, EventHotKeyID id,
+        EventTargetRef target, OptionBits options, EventHotKeyRef *out) {
+    assert(key == kVK_ANSI_K && modifiers == (cmdKey | shiftKey));
+    assert(id.signature == 'UClr' && id.id == 1);
+    registered = YES;
+    return noErr;
+}
+#define RegisterEventHotKey registerShortcut
 #define CGPreflightScreenCaptureAccess() false
 static int requests;
 #define CGRequestScreenCaptureAccess() (++requests, false)
 #pragma clang poison NSColorSampler
 #import "../src/macos.m"
-#include <assert.h>
 
 static int settingsOpened;
 @interface TestMenu : UColorMenu
@@ -38,9 +50,16 @@ int main(void) {
                 context:nil subtype:0 data1:0 data2:0] atStart:YES];
         });
         run_menu_bar(NULL);
-        assert(started && requests == 0);
+        assert(started && registered && requests == 0);
         TestMenu *menu = [TestMenu new];
-        [menu pickColor:nil];
+        EventRef press = NULL;
+        EventHotKeyID key = {'UClr', 1};
+        assert(CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed,
+            0, 0, &press) == noErr);
+        assert(SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID,
+            sizeof(key), &key) == noErr);
+        assert(hotkeyPressed(NULL, press, (__bridge void *)menu) == noErr);
+        ReleaseEvent(press);
         assert(requests == 1 && settingsOpened == 0 && !menu.picking);
         [menu pickColor:nil];
         assert(requests == 1 && settingsOpened == 1 && !menu.picking);

@@ -1,4 +1,6 @@
 #import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
+#import <ServiceManagement/ServiceManagement.h>
 
 extern void render_preview(const uint8_t *, uint8_t *, size_t, size_t);
 
@@ -171,7 +173,51 @@ typedef void (*PickAction)(void);
 @property(nonatomic) BOOL requestedAccess;
 @end
 
+// A packaged app can use Login Items directly on Ventura and newer.
+// Earlier systems and the standalone CLI use a per-user launch agent.
+static NSURL *loginAgent(void) {
+    return [NSURL fileURLWithPath:[NSHomeDirectory()
+        stringByAppendingPathComponent:@"Library/LaunchAgents/com.github.void717doll.ucolor.plist"]];
+}
+
+static BOOL startsAtLogin(void) {
+    if (@available(macOS 13.0, *)) {
+        if (NSBundle.mainBundle.bundleIdentifier)
+            return SMAppService.mainAppService.status == SMAppServiceStatusEnabled;
+    }
+    return [NSFileManager.defaultManager fileExistsAtPath:loginAgent().path];
+}
+
 @implementation UColorMenu
+- (void)toggleLogin:(NSMenuItem *)sender {
+    NSError *error = nil;
+    BOOL enabled = startsAtLogin();
+    if (@available(macOS 13.0, *)) {
+        if (NSBundle.mainBundle.bundleIdentifier) {
+            SMAppService *service = SMAppService.mainAppService;
+            if (enabled) [service unregisterAndReturnError:&error];
+            else if (service.status != SMAppServiceStatusRequiresApproval)
+                [service registerAndReturnError:&error];
+            if (service.status == SMAppServiceStatusRequiresApproval)
+                [SMAppService openSystemSettingsLoginItems];
+            if (error) [NSApp presentError:error];
+            return;
+        }
+    }
+    NSURL *url = loginAgent();
+    NSFileManager *files = NSFileManager.defaultManager;
+    if (enabled) {
+        [files removeItemAtURL:url error:&error];
+    } else if ([files createDirectoryAtURL:url.URLByDeletingLastPathComponent
+            withIntermediateDirectories:YES attributes:nil error:&error]) {
+        NSDictionary *agent = @{@"Label": @"com.github.void717doll.ucolor",
+            @"ProgramArguments": @[NSBundle.mainBundle.executablePath, @"--tray"],
+            @"RunAtLoad": @YES, @"LimitLoadToSessionType": @"Aqua"};
+        [agent writeToURL:url error:&error];
+    }
+    if (error) [NSApp presentError:error];
+}
+
 - (void)openScreenSettings:(id)sender {
     NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"];
     [NSWorkspace.sharedWorkspace openURL:url];
@@ -209,11 +255,23 @@ typedef void (*PickAction)(void);
     if (!CGPreflightScreenCaptureAccess()) {
         [menu addItemWithTitle:@"Screen Recording Settings…" action:@selector(openScreenSettings:) keyEquivalent:@""].target = self;
     }
+    NSMenuItem *login = [menu addItemWithTitle:@"Start at Login" action:@selector(toggleLogin:) keyEquivalent:@""];
+    login.target = self;
+    login.state = startsAtLogin() ? NSControlStateValueOn : NSControlStateValueOff;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit UColor" action:@selector(terminate:) keyEquivalent:@"q"].target = NSApp;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSMaxY(button.bounds)) inView:button];
 }
 @end
+
+static OSStatus hotkeyPressed(EventHandlerCallRef next, EventRef event, void *context) {
+    EventHotKeyID key;
+    if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID,
+            NULL, sizeof(key), NULL, &key) != noErr || key.signature != 'UClr' || key.id != 1)
+        return eventNotHandledErr;
+    [(__bridge UColorMenu *)context pickColor:nil];
+    return noErr;
+}
 
 void run_menu_bar(PickAction pick) {
     @autoreleasepool {
@@ -237,6 +295,17 @@ void run_menu_bar(PickAction pick) {
         button.target = menu;
         button.action = @selector(clicked:);
         [button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
+        EventTypeSpec pressed = {kEventClassKeyboard, kEventHotKeyPressed};
+        EventHandlerRef handler = NULL;
+        EventHotKeyRef shortcut = NULL;
+        if (InstallApplicationEventHandler(hotkeyPressed, 1, &pressed,
+                (__bridge void *)menu, &handler) == noErr &&
+            RegisterEventHotKey(kVK_ANSI_K, cmdKey | shiftKey, (EventHotKeyID){'UClr', 1},
+                GetApplicationEventTarget(), 0, &shortcut) == noErr) {
+            button.toolTip = @"UColor — Pick a Color (⇧⌘K)";
+        }
         [app run];
+        if (shortcut) UnregisterEventHotKey(shortcut);
+        if (handler) RemoveEventHandler(handler);
     }
 }

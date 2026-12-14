@@ -29,7 +29,7 @@ jobs:
       - run: cargo test --locked
       - name: Check the transparent macOS lens with a synthetic screen
         run: |
-          clang -fobjc-arc -framework AppKit -framework CoreGraphics tests/macos-overlay.m -o "$RUNNER_TEMP/check-lens"
+          clang -fobjc-arc -framework AppKit -framework CoreGraphics -framework Carbon -framework ServiceManagement tests/macos-overlay.m -o "$RUNNER_TEMP/check-lens"
           "$RUNNER_TEMP/check-lens"
       - run: make package CARGO_FLAGS=--locked
       - name: Check architecture, deployment target and archive

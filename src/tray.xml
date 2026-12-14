@@ -15,6 +15,7 @@
     <property name="Version" type="u" access="read"/>
     <property name="TextDirection" type="s" access="read"/>
     <property name="Status" type="s" access="read"/>
+    <signal name="LayoutUpdated"><arg type="u"/><arg type="i"/></signal>
     <method name="GetLayout">
       <arg type="i"/><arg type="i"/><arg type="as"/>
       <arg direction="out" type="u"/><arg direction="out" type="(ia{sv}av)"/>

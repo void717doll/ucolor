@@ -24,11 +24,16 @@ ucolor -c '%{r},%{g},%{b}' # print 255,0,100
 
 Open UColor.app on macOS, double-click ucolor.exe in Windows Explorer, or
 launch UColor from the Linux applications menu. Each pick copies the hex
-value without a trailing newline. Nothing starts at login.
+value without a trailing newline.
 
-Click the eyedropper icon to pick. Press **Esc** to cancel without changing
-the clipboard. The icon stays available until you right-click and choose
-**Quit UColor**.
+Click the eyedropper or press **Cmd+Shift+K** on macOS, **Win+Shift+K** on
+Windows, or **Super+Shift+K** on Linux. Press **Esc** to cancel and keep
+the clipboard unchanged. On Wayland, the desktop may ask you to approve
+or change the shortcut. If the shortcut is unavailable, use the icon.
+
+Right-click the icon and check **Start at Login** to start the tray when
+you sign in. It's off by default. Uncheck it to disable startup, or choose
+**Quit UColor** to close the tray for this session.
 
 On macOS, the first pick requests Screen Recording access. KDE uses its
 built-in tray. GNOME needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).

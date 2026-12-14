@@ -7,6 +7,7 @@ use std::ptr::{null, null_mut};
 
 type Ptr = *mut c_void;
 type Str = *const c_char;
+type Signal = unsafe extern "C" fn(Ptr, Str, Str, Str, Str, Ptr, Ptr);
 type Appeared = unsafe extern "C" fn(Ptr, Str, Str, Ptr);
 type Vanished = unsafe extern "C" fn(Ptr, Str, Ptr);
 
@@ -19,6 +20,12 @@ struct VTable {
 }
 
 crate::library::gio_api! { Gio;
+    g_dbus_connection_emit_signal: unsafe extern "C" fn(Ptr, Str, Str, Str, Str, Ptr, Ptr) -> i32,
+    g_dbus_connection_call_sync: unsafe extern "C" fn(Ptr, Str, Str, Str, Str, Ptr, Str, i32, i32, Ptr, Ptr) -> Ptr,
+    g_dbus_connection_signal_subscribe: unsafe extern "C" fn(Ptr, Str, Str, Str, Str, Str, i32, Signal, Ptr, Ptr) -> u32,
+    g_dbus_connection_signal_unsubscribe: unsafe extern "C" fn(Ptr, u32),
+    g_variant_is_of_type: unsafe extern "C" fn(Ptr, Str) -> i32,
+    g_variant_lookup: unsafe extern "C" fn(Ptr, Str, Str, ...) -> i32,
     g_application_new: unsafe extern "C" fn(Str, i32) -> Ptr,
     g_application_register: unsafe extern "C" fn(Ptr, Ptr, Ptr) -> i32,
     g_application_get_is_remote: unsafe extern "C" fn(Ptr) -> i32,
@@ -34,6 +41,8 @@ crate::library::gio_api! { Gio;
     g_dbus_method_invocation_return_value: unsafe extern "C" fn(Ptr, Ptr),
     g_bus_watch_name_on_connection: unsafe extern "C" fn(Ptr, Str, i32, Appeared, Vanished, Ptr, Ptr) -> u32,
     g_bus_unwatch_name: unsafe extern "C" fn(u32),
+    g_timeout_add_seconds: unsafe extern "C" fn(u32, unsafe extern "C" fn(Ptr) -> i32, Ptr) -> u32,
+    g_source_remove: unsafe extern "C" fn(u32) -> i32,
     g_main_loop_new: unsafe extern "C" fn(Ptr, i32) -> Ptr,
     g_main_loop_run: unsafe extern "C" fn(Ptr),
     g_main_loop_quit: unsafe extern "C" fn(Ptr),
@@ -48,6 +57,10 @@ crate::library::gio_api! { Gio;
 
 struct Tray<'a> {
     gio: &'a Gio,
+    bus: Ptr,
+    login_timeout: std::cell::Cell<u32>,
+    revision: std::cell::Cell<u32>,
+    shortcuts: shortcuts::Bindings,
     main_loop: Ptr,
     registered: std::cell::Cell<bool>,
     pending: std::cell::Cell<usize>,
@@ -59,12 +72,21 @@ macro_rules! c {
     };
 }
 
+#[path = "shortcuts.rs"]
+mod shortcuts;
+#[path = "linux_startup.rs"]
+mod startup;
+
+fn login() -> bool {
+    std::env::var_os("UCOLOR_LOGIN").is_some()
+}
+
 const WATCHER: Str = c!("org.kde.StatusNotifierWatcher");
 const ITEM: Str = c!("org.kde.StatusNotifierItem");
 const MENU: Str = c!("com.canonical.dbusmenu");
-const LAYOUT: Str = c!("(uint32 1, (0, {'children-display': <'submenu'>}, [<(1, {'label': <'Pick a Color'>}, @av [])>, <(3, {'type': <'separator'>}, @av [])>, <(2, {'label': <'Quit UColor'>}, @av [])>]))");
+const LAYOUT: Str = c!("(%u, (0, {'children-display': <'submenu'>}, [<(1, {'label': <'Pick a Color'>}, @av [])>, <(4, {'label': <'Start at Login'>, 'toggle-type': <'checkmark'>, 'toggle-state': <%i>}, @av [])>, <(3, {'type': <'separator'>}, @av [])>, <(2, {'label': <'Quit UColor'>}, @av [])>]))");
 const PROPERTIES: Str =
-    c!("([(1, {'label': <'Pick a Color'>}), (3, {'type': <'separator'>}), (2, {'label': <'Quit UColor'>})],)");
+    c!("([(1, {'label': <'Pick a Color'>}), (4, {'label': <'Start at Login'>, 'toggle-type': <'checkmark'>, 'toggle-state': <%i>}), (3, {'type': <'separator'>}), (2, {'label': <'Quit UColor'>})],)");
 
 unsafe extern "C" fn property(
     _: Ptr,
@@ -100,6 +122,22 @@ unsafe fn event(tray: &Tray, args: Ptr) {
     if CStr::from_ptr(name).to_bytes() == b"clicked" {
         match id {
             1 => super::start_pick(),
+            4 => match startup::toggle() {
+                Err(error) => eprintln!("Could not change Start at Login: {}", error),
+                Ok(()) => {
+                    let revision = tray.revision.get().wrapping_add(1);
+                    tray.revision.set(revision);
+                    (tray.gio.g_dbus_connection_emit_signal)(
+                        tray.bus,
+                        null(),
+                        c!("/Menu"),
+                        MENU,
+                        c!("LayoutUpdated"),
+                        (tray.gio.g_variant_new_parsed)(c!("(%u, 0)"), revision),
+                        null_mut(),
+                    );
+                }
+            },
             2 => (tray.gio.g_main_loop_quit)(tray.main_loop),
             _ => {}
         }
@@ -123,8 +161,18 @@ unsafe extern "C" fn method(
             super::start_pick();
             c!("()")
         }
-        b"GetLayout" => LAYOUT,
-        b"GetGroupProperties" => PROPERTIES,
+        b"GetLayout" => {
+            return (gio.g_dbus_method_invocation_return_value)(
+                call,
+                (gio.g_variant_new_parsed)(LAYOUT, tray.revision.get(), startup::enabled() as i32),
+            )
+        }
+        b"GetGroupProperties" => {
+            return (gio.g_dbus_method_invocation_return_value)(
+                call,
+                (gio.g_variant_new_parsed)(PROPERTIES, startup::enabled() as i32),
+            )
+        }
         b"AboutToShow" => c!("(false,)"),
         b"Event" => {
             event(tray, args);
@@ -175,7 +223,9 @@ unsafe extern "C" fn registered(bus: Ptr, result: Ptr, data: Ptr) {
     if reply.is_null() {
         (gio.g_main_loop_quit)(tray.main_loop);
     } else {
-        tray.registered.set(true);
+        if !tray.registered.replace(true) {
+            shortcuts::register(tray);
+        }
         (gio.g_variant_unref)(reply);
     }
 }
@@ -184,9 +234,20 @@ unsafe extern "C" fn vanished(_: Ptr, _: Str, data: Ptr) {
     let tray = &*data.cast::<Tray>();
     // If a host restarts, wait for it to return. Never open a picker
     // spontaneously when the user logs out or restarts the panel.
+    if !tray.registered.get() && !login() {
+        (tray.gio.g_main_loop_quit)(tray.main_loop);
+    }
+}
+
+// The panel can start after XDG autostart. If it never appears, leave
+// quietly so a later manual launch can still perform a one-shot pick.
+unsafe extern "C" fn login_timeout(data: Ptr) -> i32 {
+    let tray = &*data.cast::<Tray>();
+    tray.login_timeout.set(0);
     if !tray.registered.get() {
         (tray.gio.g_main_loop_quit)(tray.main_loop);
     }
+    0
 }
 
 unsafe fn serve(gio: &Gio, bus: Ptr) -> Result<bool> {
@@ -195,6 +256,10 @@ unsafe fn serve(gio: &Gio, bus: Ptr) -> Result<bool> {
     ensure!(!info.is_null(), "Invalid tray interfaces");
     let tray = Tray {
         gio,
+        bus,
+        shortcuts: Default::default(),
+        login_timeout: 0.into(),
+        revision: 1.into(),
         main_loop: (gio.g_main_loop_new)(null_mut(), 0),
         registered: false.into(),
         pending: 0.into(),
@@ -230,7 +295,14 @@ unsafe fn serve(gio: &Gio, bus: Ptr) -> Result<bool> {
             data,
             null_mut(),
         );
+        if login() {
+            tray.login_timeout
+                .set((gio.g_timeout_add_seconds)(30, login_timeout, data));
+        }
         (gio.g_main_loop_run)(tray.main_loop);
+        if tray.login_timeout.get() != 0 {
+            (gio.g_source_remove)(tray.login_timeout.get());
+        }
         (gio.g_bus_unwatch_name)(watch);
     }
     for id in [item, menu] {
@@ -242,6 +314,7 @@ unsafe fn serve(gio: &Gio, bus: Ptr) -> Result<bool> {
     while tray.pending.get() != 0 {
         (gio.g_main_context_iteration)(null_mut(), 1);
     }
+    tray.shortcuts.disconnect(&tray);
     (gio.g_main_loop_unref)(tray.main_loop);
     ensure!(
         item != 0 && menu != 0,
@@ -269,6 +342,9 @@ pub fn run() -> Result<()> {
                 return Ok(());
             }
         }
+    }
+    if login() {
+        return Ok(());
     }
     // No panel host. Replace the tray with a single pick, without a launcher window.
     Err(std::process::Command::new(std::env::current_exe()?)

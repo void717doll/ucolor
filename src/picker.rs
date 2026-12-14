@@ -40,9 +40,7 @@ impl Picker {
         use Selection::*;
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            if std::env::var_os("WAYLAND_DISPLAY").map_or(false, |v| !v.is_empty())
-                || std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
-            {
+            if crate::wayland::active() {
                 return Self {
                     name: "Wayland",
                     max_width: 2047,
