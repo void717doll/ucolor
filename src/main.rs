@@ -167,7 +167,7 @@ fn x11(
     use crate::location::wait_for_location;
     use crate::selection::{into_daemon, set_selection};
     use nix::unistd::ForkResult;
-    use xcb::base::Connection;
+    use xcb::base::{Connection, EventQueueOwner};
 
     if preview_size > i16::MAX as u32 {
         anyhow::bail!("X11 preview width exceeds 32767 pixels");
@@ -178,6 +178,8 @@ fn x11(
     let mut in_parent = true;
 
     let (conn, screen) = Connection::connect_with_xlib_display()?;
+    // Xlib draws the cursor, but both the picker and selection loops read events via XCB.
+    conn.set_event_queue_owner(EventQueueOwner::Xcb);
 
     {
         let screen = conn
