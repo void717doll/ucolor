@@ -25,6 +25,19 @@ fn main() {
             .expect("Install Xcode Command Line Tools to build the macOS picker");
         assert!(status.success(), "Failed to compile the macOS picker");
         println!("cargo:rustc-link-arg={}", object.display());
+        // Rust links with -nodefaultlibs. Clang's @available checks need
+        // the compiler runtime when targeting older macOS releases.
+        let resources = Command::new("clang")
+            .arg("-print-resource-dir")
+            .output()
+            .expect("Could not locate the Clang runtime");
+        assert!(
+            resources.status.success(),
+            "Could not locate the Clang runtime"
+        );
+        let runtime = PathBuf::from(String::from_utf8(resources.stdout).unwrap().trim())
+            .join("lib/darwin/libclang_rt.osx.a");
+        println!("cargo:rustc-link-arg={}", runtime.display());
         println!("cargo:rustc-link-lib=framework=AppKit");
         println!("cargo:rustc-link-lib=framework=CoreGraphics");
         println!("cargo:rustc-link-lib=framework=Foundation");
