@@ -16,6 +16,7 @@ int main(void) {
     @autoreleasepool {
         double untouched[] = {1, 2, 3};
         assert(pick_color(untouched, 255, 31) == 0);
+        run_menu_bar(NULL);
         assert(NSApp == nil);
         assert(untouched[0] == 1 && untouched[1] == 2 && untouched[2] == 3);
 

@@ -20,6 +20,7 @@ mod platform;
 mod portal;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod selection;
+mod tray;
 mod util;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod wayland;
@@ -66,6 +67,10 @@ fn run(args: &ArgMatches) -> Result<()> {
         clap::Error::with_description(message, clap::ErrorKind::InvalidValue).exit()
     }
 
+    if args.is_present("tray") || (std::env::args_os().len() == 1 && tray::desktop_launch()) {
+        return tray::run();
+    }
+
     let custom_format;
     let simple_format;
     let formatter: &dyn FormatColor = if let Some(custom) = args.value_of("custom") {
@@ -97,12 +102,8 @@ fn run(args: &ArgMatches) -> Result<()> {
     }
     let selection = destination(args).map(str::parse).transpose()?;
     #[cfg(target_os = "macos")]
-    let selection = selection.or_else(|| {
-        let exe = std::env::current_exe().ok()?;
-        exe.parent()?
-            .ends_with("Contents/MacOS")
-            .then_some(picker::Selection::Clipboard)
-    });
+    let selection =
+        selection.or_else(|| tray::desktop_launch().then_some(picker::Selection::Clipboard));
 
     picker::Picker::desktop().run(
         draw::Preview::new(preview_size, scale)?,

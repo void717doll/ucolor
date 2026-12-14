@@ -20,7 +20,8 @@ jobs:
       - name: Embed the UColor icon
         run: |
           magick -background none extra/icons/ucolor.svg -define icon:auto-resize=256,128,64,48,32,16 ucolor.ico
-          '1 ICON "ucolor.ico"' | Set-Content -Encoding ascii ucolor.rc
+          magick -background none extra/icons/ucolor-tray.svg -define icon:auto-resize=64,48,32,24,16 tray.ico
+          @('1 ICON "ucolor.ico"', '2 ICON "tray.ico"') | Set-Content -Encoding ascii ucolor.rc
           $rc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\rc.exe" | Sort-Object FullName | Select-Object -Last 1
           & $rc.FullName /nologo ucolor.rc
           cargo rustc --bin xcolor --release --locked --target $env:TARGET -- -C "link-arg=$PWD\ucolor.res"

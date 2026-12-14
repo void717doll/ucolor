@@ -21,6 +21,7 @@ install: all
 		mkdir -p "$(ROOT)/share/applications" "$$icons/scalable/apps"; \
 		install -m644 extra/ucolor.desktop "$(ROOT)/share/applications/ucolor.desktop"; \
 		install -m644 extra/icons/ucolor.svg "$$icons/scalable/apps/ucolor.svg"; \
+		install -m644 extra/icons/ucolor-tray.svg "$$icons/scalable/apps/ucolor-tray.svg"; \
 		for size in 16 24 32 48 256 512; do \
 			dir="$$icons/$${size}x$${size}/apps"; \
 			mkdir -p "$$dir"; \

@@ -8,10 +8,12 @@ ucolor \- pick a screen color on X11, Wayland, macOS or Windows
 [\fB\-clipboard\fR | \fB\-s\fR [\fISELECTION\fR]] [\fB\-n\fR]
 [\fB\-S\fR \fISCALE\fR] [\fB\-P\fR \fIPREVIEW_SIZE\fR]
 [\fB\-V\fR] [\fB\-h\fR]
+.br
+.B ucolor \-\-tray
 .SH DESCRIPTION
 Pick a color to print its value to standard output as a single line.
 Cancelling the picker prints nothing.
-The desktop launcher and UColor.app copy the color to the clipboard by default.
+Desktop launchers start tray mode. Terminal commands pick once by default.
 .PP
 On BSD and Linux, UColor uses Wayland when \fBWAYLAND_DISPLAY\fR is nonempty
 or \fBXDG_SESSION_TYPE\fR is \fBwayland\fR.
@@ -23,6 +25,14 @@ Without it, UColor exits silently without prompting or modifying the clipboard.
 Wayland fallback pickers control their own appearance.
 The circular preview shows a magnified grid around the selected pixel.
 .SH OPTIONS
+.TP
+.B \-\-tray
+Keep UColor in the menu bar or system tray and copy each pick as hexadecimal.
+Click to pick. Press Escape to cancel the current pick and keep the icon.
+Right-click and choose Quit UColor to exit.
+On panels that open the menu on click, choose Pick a Color or middle-click.
+Without a tray host on Linux, UColor opens the picker once.
+Use this option by itself.
 .TP
 .BI \-f " NAME\fR,\fP " \-\-format " NAME"
 Specify output format. Possible values for \fINAME\fR are \fBhex\fR, \fBHEX\fR,

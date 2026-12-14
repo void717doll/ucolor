@@ -1,6 +1,6 @@
 [package]
 name = "xcolor"
-version = "0.6.12"
+version = "0.6.13"
 description = "Screen color picker for BSD, Linux, macOS and Windows"
 authors = [
   "Samuel Laurén <samuel.lauren@iki.fi>",
@@ -33,7 +33,7 @@ version = "0.9"
 features = ["xlib_xcb"]
 
 [target.'cfg(windows)'.dependencies]
-winapi = { version = "0.3", features = ["winuser", "winbase", "wingdi", "dwmapi"] }
+winapi = { version = "0.3", features = ["winuser", "winbase", "wingdi", "dwmapi", "shellapi", "libloaderapi", "wincon", "processenv", "consoleapi"] }
 
 [build-dependencies]
 clap = "2"

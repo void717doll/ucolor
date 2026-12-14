@@ -1,6 +1,6 @@
 # Run makepkg from packaging/arch in the UColor repository.
 pkgname=ucolor
-pkgver=0.6.12
+pkgver=0.6.13
 pkgrel=1
 pkgdesc='Pick a screen color on X11 or Wayland'
 arch=('x86_64' 'aarch64')
@@ -9,6 +9,7 @@ license=('MIT')
 depends=('libx11' 'libxcb' 'libxcursor' 'gcc-libs' 'glibc')
 makedepends=('cargo' 'python' 'pkgconf')
 optdepends=('gtk3: Wayland preview'
+            'glib2: system tray integration'
             'xdg-desktop-portal: Wayland screenshots and color picking'
             'grim: in-memory capture on wlroots'
             'wl-clipboard: Wayland clipboard output')

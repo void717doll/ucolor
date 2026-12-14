@@ -7,6 +7,21 @@ pub fn get_cli() -> App<'static, 'static> {
         .author(env!("CARGO_PKG_AUTHORS"))
         .about(env!("CARGO_PKG_DESCRIPTION"))
         .arg(
+            Arg::with_name("tray")
+                .long("tray")
+                .conflicts_with_all(&[
+                    "format",
+                    "custom",
+                    "selection",
+                    "clipboard",
+                    "no-newline",
+                    "scale",
+                    "preview_size",
+                    "license",
+                ])
+                .help("Keep UColor in the menu bar or system tray and copy picks as hex"),
+        )
+        .arg(
             Arg::with_name("license")
                 .long("license")
                 .help("Print the xcolor license"),

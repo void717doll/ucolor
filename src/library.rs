@@ -37,3 +37,17 @@ impl Library {
         Ok(std::mem::transmute_copy(&ptr))
     }
 }
+
+macro_rules! gio_api {
+    ($api:ident; $($name:ident: $ty:ty),* $(,)?) => {
+        struct $api { $($name: $ty,)* }
+        impl $api {
+            fn load() -> anyhow::Result<Self> {
+                let lib = $crate::library::Library::open(&["libgio-2.0.so.0", "libgio-2.0.so"])?;
+                unsafe { Ok(Self { $($name: lib.symbol::<$ty>(stringify!($name))?,)* }) }
+            }
+        }
+    };
+}
+
+pub(crate) use gio_api;

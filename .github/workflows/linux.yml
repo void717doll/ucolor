@@ -34,6 +34,7 @@ jobs:
             "$root/usr/bin/ucolor" --help
             desktop-file-validate "$root/usr/share/applications/ucolor.desktop"
             test -s "$root/usr/share/icons/hicolor/scalable/apps/ucolor.svg"
+            test -s "$root/usr/share/icons/hicolor/scalable/apps/ucolor-tray.svg"
           done
       - name: Exercise both picker paths on a virtual display
         if: matrix.runner == 'ubuntu-24.04'

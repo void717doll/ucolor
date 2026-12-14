@@ -3,14 +3,15 @@
 # UColor
 
 Pick a screen color on BSD, Linux, macOS, or Windows. Open UColor from your applications
-menu to copy the hex value, or run it in a terminal to print the value.
+menu to keep it handy, or run it in a terminal for a single pick.
 
 UColor is a fork of [xcolor](https://github.com/Soft/xcolor), the X11 color
 picker by Samuel Laurén, Callum Osmotherly, and other contributors.
 Existing `xcolor` scripts work with the same options and output formats.
 
 ```sh
-ucolor                     # print a hex color
+ucolor                     # pick once and print a hex color
+ucolor --tray              # keep the tray icon running
 ucolor -clipboard          # copy without a trailing newline or terminal output
 ucolor -n                  # print without a trailing newline
 xcolor -f rgb              # print rgb(255, 0, 100)
@@ -18,6 +19,25 @@ ucolor -c '%{r},%{g},%{b}' # print 255,0,100
 ```
 
 `-s` is shorthand for `-clipboard`. Use `-n` or `--no-newline` when piping to another command.
+
+## Pick from the desktop
+
+Open UColor.app on macOS, double-click ucolor.exe in Windows Explorer, or
+launch UColor from the Linux applications menu. Each pick copies the hex
+value without a trailing newline. Nothing starts at login.
+
+Click the circular icon to pick. Press **Esc** to cancel without changing
+the clipboard. The icon stays available until you right-click and choose
+**Quit UColor**.
+
+On macOS, grant Screen Recording access before launching. KDE uses its
+built-in tray. GNOME needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
+If a click opens the panel menu, choose **Pick a Color** or middle-click
+the icon to pick directly. Without a tray host, UColor opens the picker once.
+The Linux launcher's **Pick a Color** action also runs once.
+
+Terminal commands keep their one-shot behavior unless you pass `--tray`.
+Tray mode uses the default hex format and takes no other options.
 
 ## Install
 

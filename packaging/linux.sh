@@ -74,6 +74,7 @@ cp -a "\$stage/usr" "%{buildroot}/"
 /usr/share/man/man1/ucolor.1*
 /usr/share/applications/ucolor.desktop
 /usr/share/icons/hicolor/scalable/apps/ucolor.svg
+/usr/share/icons/hicolor/scalable/apps/ucolor-tray.svg
 /usr/share/icons/hicolor/*/apps/xcolor.png
 SPEC
     rpmbuild "${rpm_flags[@]}" "$work/ucolor.spec"

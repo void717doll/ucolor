@@ -137,6 +137,7 @@ int pick_color(double *rgb, size_t size, size_t sample) {
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        if (app.running) return circle(rgb, size, sample);
         __block int result = -1;
         dispatch_async(dispatch_get_main_queue(), ^{
             result = circle(rgb, size, sample);
@@ -158,5 +159,57 @@ int copy_color(const uint8_t *bytes, size_t length) {
         NSPasteboard *board = NSPasteboard.generalPasteboard;
         [board clearContents];
         return [board setString:text forType:NSPasteboardTypeString];
+    }
+}
+
+typedef void (*PickAction)(void);
+
+@interface UColorMenu : NSObject
+@property(nonatomic, strong) NSStatusItem *item;
+@property(nonatomic) PickAction pick;
+@property(nonatomic) BOOL picking;
+@end
+
+@implementation UColorMenu
+- (void)pickColor:(id)sender {
+    if (self.picking) return;
+    self.picking = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self.pick();
+        self.picking = NO;
+    });
+}
+
+- (void)clicked:(NSStatusBarButton *)button {
+    if (NSApp.currentEvent.type != NSEventTypeRightMouseUp &&
+        !(NSApp.currentEvent.modifierFlags & NSEventModifierFlagControl)) {
+        [self pickColor:button];
+        return;
+    }
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"UColor"];
+    [menu addItemWithTitle:@"Pick a Color" action:@selector(pickColor:) keyEquivalent:@""].target = self;
+    [menu addItem:NSMenuItem.separatorItem];
+    [menu addItemWithTitle:@"Quit UColor" action:@selector(terminate:) keyEquivalent:@"q"].target = NSApp;
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSMaxY(button.bounds)) inView:button];
+}
+@end
+
+void run_menu_bar(PickAction pick) {
+    if (!CGPreflightScreenCaptureAccess()) return;
+    @autoreleasepool {
+        NSApplication *app = NSApplication.sharedApplication;
+        [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        __attribute__((objc_precise_lifetime)) UColorMenu *menu = [UColorMenu new];
+        menu.pick = pick;
+        menu.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+        NSStatusBarButton *button = menu.item.button;
+        NSImage *icon = [NSImage imageNamed:@"ucolor-tray"] ?: [app.applicationIconImage copy];
+        icon.size = NSMakeSize(18, 18);
+        button.image = icon;
+        button.toolTip = @"UColor — Pick a Color";
+        button.target = menu;
+        button.action = @selector(clicked:);
+        [button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
+        [app run];
     }
 }

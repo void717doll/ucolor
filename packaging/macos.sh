@@ -22,13 +22,14 @@ cp "$stage/xcolor" "$app/Contents/MacOS/ucolor"
 clang -framework AppKit -x objective-c -o "$work/render" - <<'OBJC'
 #import <AppKit/AppKit.h>
 int main(int argc, char **argv) {
-    NSImage *image = [[NSImage alloc] initWithContentsOfFile:@"extra/icons/ucolor.svg"];
+    NSImage *image = [[NSImage alloc] initWithContentsOfFile:@(argv[1])];
     NSBitmapImageRep *bitmap = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
     NSData *png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-    return ![png writeToFile:@(argv[1]) atomically:YES];
+    return ![png writeToFile:@(argv[2]) atomically:YES];
 }
 OBJC
-"$work/render" "$work/icon.png"
+"$work/render" extra/icons/ucolor.svg "$work/icon.png"
+"$work/render" extra/icons/ucolor-tray.svg "$app/Contents/Resources/ucolor-tray.png"
 for size in 16 32 128 256 512; do
     sips -Z "$size" "$work/icon.png" --out "$icons/icon_${size}x${size}.png" >/dev/null
     sips -Z "$((2 * size))" "$work/icon.png" --out "$icons/icon_${size}x${size}@2x.png" >/dev/null

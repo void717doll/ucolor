@@ -182,10 +182,28 @@ fn wait_for_location(
     let mut cursor = create_new_cursor(conn, screen, preview, None)?;
     grab_pointer(conn, root, cursor)?;
 
+    // The X11 picker has no window to focus. Route Escape to the picker
+    // for the lifetime of the pointer grab, using the server's key mapping.
+    let escape =
+        unsafe { x11::xlib::XKeysymToKeycode(conn.get_raw_dpy(), x11::keysym::XK_Escape.into()) };
+    let mode = xproto::GRAB_MODE_ASYNC as u8;
+    let keyboard =
+        xproto::grab_keyboard(conn, false, root, xbase::CURRENT_TIME, mode, mode).get_reply()?;
+    ensure!(
+        keyboard.status() == xproto::GRAB_STATUS_SUCCESS as u8,
+        "Could not grab the keyboard for Escape"
+    );
+
     let result = loop {
         let event = conn.wait_for_event();
         if let Some(event) = event {
             match event.response_type() {
+                xproto::KEY_PRESS => {
+                    let key: &xproto::KeyPressEvent = unsafe { xbase::cast_event(&event) };
+                    if key.detail() == escape {
+                        break None;
+                    }
+                }
                 xproto::BUTTON_PRESS => {
                     let event: &xproto::ButtonPressEvent = unsafe { xbase::cast_event(&event) };
                     match event.detail() {
@@ -221,6 +239,7 @@ fn wait_for_location(
         }
     };
 
+    xproto::ungrab_keyboard(conn, xbase::CURRENT_TIME);
     xproto::ungrab_pointer(conn, xbase::CURRENT_TIME);
     xproto::free_cursor(conn, cursor);
     conn.flush();

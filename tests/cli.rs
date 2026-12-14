@@ -13,6 +13,7 @@ fn run(args: &[&str]) -> Output {
 fn help_and_version_work_without_a_display() {
     for (flag, expected) in [
         ("--help", "--selection"),
+        ("--help", "--tray"),
         ("--version", env!("CARGO_PKG_VERSION")),
     ] {
         let output = run(&[flag]);
@@ -33,6 +34,7 @@ fn invalid_arguments_leave_stdout_empty() {
     };
     for (args, expected) in [
         (["-c", "%{}"], "Invalid format"),
+        (["--tray", "-clipboard"], "--tray"),
         (["-s", "secondary"], platform),
     ] {
         let output = run(&args);

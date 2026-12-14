@@ -1,7 +1,6 @@
 //! Native org.freedesktop.portal.Screenshot requests over GIO.
 
 use crate::color::ARGB;
-use crate::library::Library;
 use anyhow::{anyhow, ensure, Context, Result};
 use std::ffi::{CStr, OsStr};
 use std::os::raw::{c_char, c_int, c_uint, c_void};
@@ -30,19 +29,7 @@ macro_rules! c {
 const DESKTOP: Str = c!("org.freedesktop.portal.Desktop");
 const REQUEST: Str = c!("org.freedesktop.portal.Request");
 
-macro_rules! gio {
-    ($($name:ident: $ty:ty),* $(,)?) => {
-        struct Gio { $($name: $ty,)* }
-        impl Gio {
-            fn load() -> Result<Self> {
-                let lib = Library::open(&["libgio-2.0.so.0", "libgio-2.0.so"])?;
-                unsafe { Ok(Self { $($name: lib.symbol::<$ty>(stringify!($name))?,)* }) }
-            }
-        }
-    };
-}
-
-gio! {
+crate::library::gio_api! { Gio;
     g_bus_get_sync: unsafe extern "C" fn(c_int, Ptr, *mut *mut GError) -> Ptr,
     g_dbus_connection_set_exit_on_close: unsafe extern "C" fn(Ptr, c_int),
     g_dbus_connection_call_sync: unsafe extern "C" fn(Ptr, Str, Str, Str, Str, Ptr, Str, c_int, c_int, Ptr, *mut *mut GError) -> Ptr,

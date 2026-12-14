@@ -1,10 +1,15 @@
 [Desktop Entry]
 Name=UColor
 GenericName=Color Picker
-Comment=Pick a screen color and copy its hex value
+Comment=Pick and copy screen colors from the system tray
 Keywords=color;picker;eyedropper;
-Exec=ucolor -clipboard
+Exec=ucolor --tray
 Icon=ucolor
 Terminal=false
 Type=Application
 Categories=Graphics;Utility;
+Actions=Pick;
+
+[Desktop Action Pick]
+Name=Pick a Color
+Exec=ucolor -clipboard

@@ -28,7 +28,9 @@ pick() {
         attempts=$((attempts + 1))
         sleep 0.2
         kill -0 "$pid" 2>/dev/null || break
-        if [ "$phase" != gtk ]; then
+        if [ "$phase" = escape ]; then
+            xdotool key Escape
+        elif [ "$phase" != gtk ]; then
             xdotool mousemove 220 220 click 1
         else
             if [ -z "$window" ]; then
@@ -56,6 +58,14 @@ pick x11-clipboard -clipboard
 test ! -s "$work/x11-clipboard"
 timeout 5 xclip -selection clipboard -out -target UTF8_STRING > "$work/selection"
 printf '%s' "$(cat "$work/x11")" | cmp - "$work/selection"
+
+# Escape dismisses only the picker and leaves the previous selection intact.
+pick escape -clipboard
+test ! -s "$work/escape"
+# This private bus has no panel host. Tray mode should open a single picker.
+pick escape --tray
+test ! -s "$work/escape"
+timeout 5 xclip -selection clipboard -out -target UTF8_STRING | cmp - "$work/selection"
 
 # Exercise the real GTK UI with a known frame, without a compositor.
 cat > "$work/grim" <<'SH'
