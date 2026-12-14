@@ -1,0 +1,34 @@
+name: Windows executables
+
+on: [push, pull_request, workflow_dispatch, workflow_call]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        arch: [i686, x86_64]
+    env:
+      TARGET: ${{ matrix.arch }}-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add $env:TARGET
+      - run: cargo test --locked --target $env:TARGET
+      - name: Embed the UColor icon
+        run: |
+          magick -background none extra/icons/ucolor.svg -define icon:auto-resize=256,128,64,48,32,16 ucolor.ico
+          '1 ICON "ucolor.ico"' | Set-Content -Encoding ascii ucolor.rc
+          $rc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\rc.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $rc.FullName /nologo ucolor.rc
+          cargo rustc --bin xcolor --release --locked --target $env:TARGET -- -C "link-arg=$PWD\ucolor.res"
+      - run: |
+          Copy-Item "target/$env:TARGET/release/xcolor.exe" ucolor.exe
+          ./ucolor.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ucolor-windows-${{ matrix.arch }}
+          path: ucolor.exe
+          if-no-files-found: error

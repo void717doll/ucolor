@@ -1,6 +1,6 @@
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 use anyhow::{anyhow, Result};
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 use xcb::{xproto, Connection};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -83,7 +83,7 @@ impl From<ARGB> for u32 {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn window_rect(
     conn: &Connection,
     window: xproto::Window,

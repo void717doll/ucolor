@@ -17,7 +17,8 @@ pub fn get(conn: &Connection, name: &'static str) -> Result<xproto::Atom> {
     match map.entry(name) {
         Entry::Occupied(entry) => Ok(*entry.get()),
         Entry::Vacant(entry) => {
-            let interned = xproto::intern_atom(conn, true, name).get_reply()?.atom();
+            // A fresh X session may have no clipboard atoms yet.
+            let interned = xproto::intern_atom(conn, false, name).get_reply()?.atom();
             Ok(*entry.insert(interned))
         }
     }

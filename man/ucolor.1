@@ -1,28 +1,26 @@
 '\" t
-.TH XCOLOR 1 "December 14, 2026"
+.TH UCOLOR 1 "December 14, 2026"
 .SH NAME
-xcolor, ucolor \- pick a screen color on X11, Wayland or macOS
+ucolor \- pick a screen color on X11, Wayland, macOS or Windows
 .SH SYNOPSIS
-.B xcolor
+.B ucolor
 [\fB\-f\fR \fINAME\fR | \fB\-c\fR \fIFORMAT\fR]
 [\fB\-clipboard\fR | \fB\-s\fR [\fISELECTION\fR]] [\fB\-n\fR]
 [\fB\-S\fR \fISCALE\fR] [\fB\-P\fR \fIPREVIEW_SIZE\fR]
 [\fB\-V\fR] [\fB\-h\fR]
-.br
-.B ucolor
-[options]
 .SH DESCRIPTION
-The commands \fBxcolor\fR and \fBucolor\fR accept the same options.
 Pick a color to print its value to standard output as a single line.
 Cancelling the picker prints nothing.
 The desktop launcher and UColor.app copy the color to the clipboard by default.
 .PP
-On Linux, UColor uses Wayland when \fBWAYLAND_DISPLAY\fR is nonempty
+On BSD and Linux, UColor uses Wayland when \fBWAYLAND_DISPLAY\fR is nonempty
 or \fBXDG_SESSION_TYPE\fR is \fBwayland\fR.
 Otherwise it uses X11.
-The Wayland picker uses the desktop portal through Python 3 and PyGObject.
-If the portal fails, UColor tries \fBhyprpicker\fR.
-On macOS, UColor uses the system color sampler.
+Wayland uses GTK 3 and a screenshot from grim or the desktop portal.
+The portal may save the screenshot to disk.
+On macOS, the preview requires Screen Recording access.
+Fallback pickers on Wayland and macOS control their own appearance.
+The circular preview shows a magnified grid around the selected pixel.
 .SH OPTIONS
 .TP
 .BI \-f " NAME\fR,\fP " \-\-format " NAME"
@@ -49,12 +47,15 @@ Wayland requires \fBwl\-copy\fR and supports \fBprimary\fR
 if the compositor provides it.
 .TP
 .BI \-S " SCALE\fR,\fP " \-\-scale " SCALE"
-Set the X11 preview magnification to a positive integer (default 8).
+Set the preview magnification to a positive integer (default 8).
 .TP
 .BI \-P " PREVIEW_SIZE\fR,\fP " \-\-preview\-size " PREVIEW_SIZE"
-Set the X11 preview width in pixels (default 255).
-The width must be between 1 and 32767.
+Set the preview width in pixels (default 255).
+The maximum width is 32767 on X11 and 2047 elsewhere.
 Even widths round up to the next odd number.
+.TP
+.B \-\-license
+Print the original xcolor license.
 .TP
 .BR \-V ", " \-\-version
 Print version information and exit.

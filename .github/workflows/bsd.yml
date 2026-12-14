@@ -1,0 +1,46 @@
+name: BSD packages
+
+on: [push, pull_request, workflow_dispatch, workflow_call]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [FreeBSD, OpenBSD, NetBSD, DragonFly]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: vmactions/freebsd-vm@v1
+        if: matrix.os == 'FreeBSD'
+        with:
+          prepare: pkg install -y rust python3 pkgconf libX11 libxcb libXcursor
+          run: sh .github/test-bsd.sh
+      - uses: vmactions/openbsd-vm@v1
+        if: matrix.os == 'OpenBSD'
+        with:
+          prepare: |
+            pkg_add -I rust "$(pkg_info -Q python | grep '^python-3\.' | tail -1)"
+          run: sh .github/test-bsd.sh
+      - uses: vmactions/netbsd-vm@v1
+        if: matrix.os == 'NetBSD'
+        with:
+          prepare: /usr/sbin/pkg_add rust python312 pkgconf
+          run: sh .github/test-bsd.sh
+      - uses: vmactions/dragonflybsd-vm@v1
+        if: matrix.os == 'DragonFly'
+        with:
+          prepare: pkg install -y rust python3 pkgconf libX11 libxcb libXcursor
+          run: sh .github/test-bsd.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ucolor-${{ matrix.os }}
+          path: |
+            dist/ucolor-*
+            !dist/*.tar.gz
+          if-no-files-found: error

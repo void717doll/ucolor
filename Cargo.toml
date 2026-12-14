@@ -1,7 +1,7 @@
 [package]
 name = "xcolor"
-version = "0.6.0"
-description = "Screen color picker for Linux and macOS"
+version = "0.6.1"
+description = "Screen color picker for BSD, Linux, macOS and Windows"
 authors = [
   "Samuel Laurén <samuel.lauren@iki.fi>",
   "Callum Osmotherly <acheronfail@gmail.com>"
@@ -20,17 +20,20 @@ anyhow = "1"
 nom = "7"
 clap = "2"
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 lazy_static = "1"
 nix = "0.22"
 
-[target.'cfg(not(target_os = "macos"))'.dependencies.x11]
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.x11]
 version = "2"
 features = ["xlib", "xcursor"]
 
-[target.'cfg(not(target_os = "macos"))'.dependencies.xcb]
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.xcb]
 version = "0.9"
 features = ["xlib_xcb"]
+
+[target.'cfg(windows)'.dependencies]
+winapi = { version = "0.3", features = ["winuser", "winbase", "wingdi", "dwmapi"] }
 
 [build-dependencies]
 clap = "2"

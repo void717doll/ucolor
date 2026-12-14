@@ -26,6 +26,7 @@ fn main() {
         assert!(status.success(), "Failed to compile the macOS picker");
         println!("cargo:rustc-link-arg={}", object.display());
         println!("cargo:rustc-link-lib=framework=AppKit");
+        println!("cargo:rustc-link-lib=framework=CoreGraphics");
         println!("cargo:rustc-link-lib=framework=Foundation");
         println!("cargo:rustc-link-lib=objc");
     }

@@ -1,20 +1,18 @@
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod atoms;
 mod cli;
 mod color;
-#[cfg(not(target_os = "macos"))]
 mod draw;
 mod format;
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod location;
-#[cfg(not(target_os = "macos"))]
 mod pixel;
+#[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
-#[cfg_attr(not(target_os = "macos"), path = "wayland.rs")]
+#[cfg_attr(all(unix, not(target_os = "macos")), path = "wayland.rs")]
 mod platform;
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod selection;
-#[cfg(not(target_os = "macos"))]
 mod util;
 
 use anyhow::Result;
@@ -105,6 +103,13 @@ fn run(args: &ArgMatches) -> Result<()> {
     let selection = destination(args);
     let no_newline = args.is_present("no-newline");
 
+    #[cfg(windows)]
+    {
+        if matches!(selection, Some("primary" | "secondary")) {
+            anyhow::bail!("Windows only supports the clipboard");
+        }
+        native(formatter, selection, no_newline, preview_size, scale)
+    }
     #[cfg(target_os = "macos")]
     {
         let selection = selection.or_else(|| {
@@ -116,9 +121,9 @@ fn run(args: &ArgMatches) -> Result<()> {
         if matches!(selection, Some("primary" | "secondary")) {
             anyhow::bail!("macOS only supports the clipboard");
         }
-        native(formatter, selection, no_newline)
+        native(formatter, selection, no_newline, preview_size, scale)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         if std::env::var_os("WAYLAND_DISPLAY").map_or(false, |v| !v.is_empty())
             || std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
@@ -126,14 +131,21 @@ fn run(args: &ArgMatches) -> Result<()> {
             if selection == Some("secondary") {
                 anyhow::bail!("Wayland does not support the secondary selection");
             }
-            return native(formatter, selection, no_newline);
+            return native(formatter, selection, no_newline, preview_size, scale);
         }
         x11(formatter, selection, preview_size, scale, no_newline)
     }
 }
 
-fn native(formatter: &dyn FormatColor, selection: Option<&str>, no_newline: bool) -> Result<()> {
-    if let Some(color) = platform::pick()? {
+fn native(
+    formatter: &dyn FormatColor,
+    selection: Option<&str>,
+    no_newline: bool,
+    size: u32,
+    scale: u32,
+) -> Result<()> {
+    let preview = draw::Preview::new(size, scale)?;
+    if let Some(color) = platform::pick(preview)? {
         let output = formatter.format(color);
         if let Some(target) = selection {
             platform::copy(target, without_newline(&output))?;
@@ -144,7 +156,7 @@ fn native(formatter: &dyn FormatColor, selection: Option<&str>, no_newline: bool
     Ok(())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn x11(
     formatter: &dyn FormatColor,
     selection: Option<&str>,
@@ -204,6 +216,10 @@ fn x11(
 
 fn main() {
     let args = get_cli().get_matches_from(std::env::args_os().map(normalize_flag));
+    if args.is_present("license") {
+        println!("{}", include_str!("../LICENSE"));
+        return;
+    }
     if let Err(err) = run(&args) {
         eprintln!("error: {:#}", err);
         std::process::exit(1);

@@ -1,6 +1,6 @@
 name: Linux packages
 
-on: [push, pull_request, workflow_dispatch]
+on: [push, pull_request, workflow_dispatch, workflow_call]
 
 permissions:
   contents: read
@@ -35,6 +35,11 @@ jobs:
             desktop-file-validate "$root/usr/share/applications/ucolor.desktop"
             test -s "$root/usr/share/icons/hicolor/scalable/apps/ucolor.svg"
           done
+      - name: Exercise both picker paths on a virtual display
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          sudo apt-get install -y xvfb xauth xdotool dbus-x11 python3-gi-cairo gir1.2-gtk-3.0
+          timeout 45 dbus-run-session -- xvfb-run -a sh .github/test-picker.sh
       - name: Install the RPM on Fedora
         if: matrix.runner == 'ubuntu-22.04'
         run: |
@@ -44,4 +49,50 @@ jobs:
         with:
           name: ucolor-${{ matrix.runner }}
           path: dist/
+          if-no-files-found: error
+
+  i686:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vendor the locked crates for Debian's offline build
+        run: |
+          mkdir -p .cargo
+          cargo vendor --locked > .cargo/config.toml
+      - name: Build and test on 32-bit Debian
+        run: |
+          docker run --rm --platform linux/386 -v "$PWD:/src" -w /src debian:bookworm bash -ec '
+            apt-get update
+            apt-get install -y build-essential cargo pkg-config python3 libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev rpm util-linux
+            test "$(dpkg --print-architecture)" = i386
+            cargo test --locked --offline
+            linux32 make package CARGO_FLAGS="--locked --offline"
+            test "$(dpkg-deb -f dist/*.deb Architecture)" = i386
+            test "$(rpm -qp --qf "%{ARCH}" dist/*.rpm)" = i686
+            target/release/xcolor --version'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ucolor-linux-i686
+          path: dist/
+          if-no-files-found: error
+
+  arch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Arch package
+        run: |
+          mkdir dist
+          docker run --rm -v "$PWD:/source:ro" -v "$PWD/dist:/out" archlinux:base-devel bash -ec '
+            pacman -Syu --noconfirm --needed rust python libx11 libxcb libxcursor
+            useradd -m builder
+            cp -R /source /home/builder/ucolor
+            chown -R builder:builder /home/builder/ucolor
+            cd /home/builder/ucolor/packaging/arch
+            runuser -u builder -- env HOME=/home/builder makepkg --noconfirm
+            cp ucolor-*.pkg.tar.zst /out/'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ucolor-arch-x86_64
+          path: dist/*.pkg.tar.zst
           if-no-files-found: error

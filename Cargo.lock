@@ -226,13 +226,14 @@ dependencies = [
 
 [[package]]
 name = "xcolor"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "clap",
  "lazy_static",
  "nix",
  "nom",
+ "winapi",
  "x11",
  "xcb",
 ]

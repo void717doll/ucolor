@@ -79,3 +79,66 @@ pub fn draw_magnifying_glass(
         }
     }
 }
+
+pub fn draw_preview(
+    cursor_pixels: &mut PixelSquare<&mut [u32]>,
+    screenshot_pixels: &PixelSquare<&[ARGB]>,
+) {
+    // find out how large our pixels should be in the picker - this must be an odd number (so
+    // there's a center pixel) and it must be slightly higher than the ratio between the
+    // cursor and the screenshot (to account for integer division so no out of bounds accesses
+    // occur when upscaling the image in `draw_magnifying_glass`)
+    let mut pixel_size = cursor_pixels.width() / screenshot_pixels.width();
+    if pixel_size % 2 == 0 {
+        pixel_size += 1;
+    } else {
+        pixel_size += 2;
+    }
+
+    draw_magnifying_glass(cursor_pixels, screenshot_pixels, pixel_size);
+}
+
+#[derive(Clone, Copy)]
+pub struct Preview {
+    pub size: usize,
+    pub sample: usize,
+}
+
+impl Preview {
+    pub fn new(size: u32, scale: u32) -> anyhow::Result<Self> {
+        use crate::util::EnsureOdd;
+        anyhow::ensure!(size <= 2047, "Preview width exceeds 2047 pixels");
+        let size = size.ensure_odd();
+        Ok(Self {
+            size: size as usize,
+            sample: (size / scale).ensure_odd() as usize,
+        })
+    }
+
+    // Native backends supply tightly packed RGB rows. The lens uses Xcursor's ARGB layout.
+    pub fn render(self, rgb: &[u8]) -> Vec<u32> {
+        let colors: Vec<_> = rgb
+            .chunks_exact(3)
+            .map(|p| ARGB::new(255, p[0], p[1], p[2]))
+            .collect();
+        let mut pixels = vec![0; self.size * self.size];
+        draw_preview(
+            &mut PixelSquare::new(&mut pixels[..], self.size),
+            &PixelSquare::new(&colors[..], self.sample),
+        );
+        pixels
+    }
+}
+
+#[test]
+fn circle_keeps_center_and_orientation() {
+    let lens = Preview::new(254, 8).unwrap();
+    assert_eq!((lens.size, lens.sample), (255, 31));
+    let mut rgb = vec![0; 31 * 31 * 3];
+    let center = (15 * 31 + 15) * 3;
+    rgb[center..center + 6].copy_from_slice(&[10, 20, 30, 100, 110, 120]);
+    let image = lens.render(&rgb);
+    assert_eq!(image[0], 0);
+    assert_eq!(image[127 * 255 + 127], 0xff0a141e);
+    assert_eq!(image[127 * 255 + 136], 0xff646e78);
+}

@@ -7,6 +7,11 @@ pub fn get_cli() -> App<'static, 'static> {
         .author(env!("CARGO_PKG_AUTHORS"))
         .about(env!("CARGO_PKG_DESCRIPTION"))
         .arg(
+            Arg::with_name("license")
+                .long("license")
+                .help("Print the xcolor license"),
+        )
+        .arg(
             Arg::with_name("format")
                 .short("f")
                 .long("format")
@@ -54,7 +59,7 @@ pub fn get_cli() -> App<'static, 'static> {
                 .long("scale")
                 .takes_value(true)
                 .value_name("SCALE")
-                .help("X11 magnification (defaults to 8)"),
+                .help("Magnification (defaults to 8)"),
         )
         .arg(
             Arg::with_name("preview_size")
@@ -62,6 +67,6 @@ pub fn get_cli() -> App<'static, 'static> {
                 .long("preview-size")
                 .takes_value(true)
                 .value_name("PREVIEW_SIZE")
-                .help("X11 preview width, rounded up to odd (default 255)"),
+                .help("Preview width, rounded up to odd (default 255)"),
         )
 }

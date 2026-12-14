@@ -1,6 +1,7 @@
 use crate::color::ARGB;
+use crate::draw::Preview;
 use anyhow::{bail, ensure, Context, Result};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
 fn parse_pick(output: &[u8]) -> Result<Option<ARGB>> {
@@ -17,8 +18,60 @@ fn parse_pick(output: &[u8]) -> Result<Option<ARGB>> {
     Ok(Some(ARGB::new(255, r, g, b)))
 }
 
-pub fn pick() -> Result<Option<ARGB>> {
-    let portal = Command::new("/usr/bin/python3")
+// The GTK helper sends S plus a square of RGB bytes for each frame,
+// then a hex color on click or EOF on cancellation.
+fn circle(python: &str, preview: Preview) -> Result<Option<ARGB>> {
+    let mut child = Command::new(python)
+        .args(&[
+            "-I",
+            "-c",
+            concat!(include_str!("portal.py"), "\n", include_str!("lens.py")),
+        ])
+        .arg(preview.size.to_string())
+        .arg(preview.sample.to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let result = (|| -> Result<_> {
+        let mut out = child.stdout.take().unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let mut sample = vec![0; preview.sample * preview.sample * 3];
+        let mut tag = [0];
+        while out.read(&mut tag)? != 0 {
+            if tag[0] == b'#' {
+                let mut hex = [0; 6];
+                out.read_exact(&mut hex)?;
+                return parse_pick(&hex);
+            }
+            ensure!(tag[0] == b'S', "Invalid preview frame");
+            out.read_exact(&mut sample)?;
+            let mut rgba = Vec::with_capacity(preview.size * preview.size * 4);
+            for pixel in preview.render(&sample) {
+                let [a, r, g, b] = pixel.to_be_bytes();
+                rgba.extend_from_slice(&[r, g, b, a]);
+            }
+            input.write_all(&rgba)?;
+        }
+        Ok(None)
+    })();
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    ensure!(child.wait()?.success(), "GTK preview unavailable");
+    result
+}
+
+pub fn pick(preview: Preview) -> Result<Option<ARGB>> {
+    let python = if cfg!(target_os = "linux") {
+        "/usr/bin/python3"
+    } else {
+        "python3"
+    };
+    if let Ok(pick) = circle(python, preview) {
+        return Ok(pick);
+    }
+    let portal = Command::new(python)
         .args(&["-I", "-c", include_str!("portal.py")])
         .output();
     let reason = match portal {
@@ -28,7 +81,7 @@ pub fn pick() -> Result<Option<ARGB>> {
             .last()
             .unwrap_or("PickColor failed")
             .to_owned(),
-        Err(err) => format!("Could not run /usr/bin/python3: {}", err),
+        Err(err) => format!("Could not run {}: {}", python, err),
     };
 
     let output = Command::new("hyprpicker")

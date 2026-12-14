@@ -1,0 +1,51 @@
+name: Draft release
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    uses: ./.github/workflows/linux.yml
+  macos:
+    uses: ./.github/workflows/macos.yml
+  bsd:
+    uses: ./.github/workflows/bsd.yml
+
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  draft:
+    needs: [linux, macos, bsd, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ucolor-*
+          path: builds
+      - name: Draft release for the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          short=${GITHUB_SHA:0:7}
+          mkdir release
+          for file in builds/ucolor-*/*; do
+            target=$(basename "$(dirname "$file")")
+            case "$file" in
+              *.tar.gz) continue ;;
+              *.pkg.tar.zst) name="$target-$short.pkg.tar.zst" ;;
+              *.deb|*.rpm|*.pkg|*.exe) name="$target-$short.${file##*.}" ;;
+              */ucolor-FreeBSD-*|*/ucolor-OpenBSD-*|*/ucolor-NetBSD-*|*/ucolor-DragonFly-*)
+                name="$(basename "$file")-$short" ;;
+              *) exit 1 ;;
+            esac
+            test ! -e "release/$name"
+            cp "$file" "release/$name"
+          done
+          gh release create "ucolor-$short" release/* --draft \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "ucolor: $short" --generate-notes

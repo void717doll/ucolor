@@ -1,0 +1,39 @@
+# Run makepkg from packaging/arch in the UColor repository.
+pkgname=ucolor
+pkgver=0.6.1
+pkgrel=1
+pkgdesc='Pick a screen color on X11 or Wayland'
+arch=('x86_64' 'aarch64')
+url='https://github.com/void717doll/ucolor'
+license=('MIT')
+depends=('libx11' 'libxcb' 'libxcursor' 'gcc-libs' 'glibc')
+makedepends=('cargo' 'python' 'pkgconf')
+optdepends=('gtk3: Wayland preview'
+            'python-gobject: Wayland desktop integration'
+            'python-cairo: Wayland preview'
+            'xdg-desktop-portal: Wayland screenshots'
+            'grim: in-memory capture on wlroots'
+            'wl-clipboard: Wayland clipboard output')
+conflicts=('xcolor')
+provides=('xcolor')
+
+prepare() {
+    mkdir -p "$srcdir/ucolor"
+    cp -R "$startdir"/../../{Cargo.toml,Cargo.lock,build.rs,Makefile,LICENSE,src,tests,man,extra} "$srcdir/ucolor/"
+}
+
+build() {
+    cd "$srcdir/ucolor"
+    make CARGO_FLAGS=--locked
+}
+
+check() {
+    cd "$srcdir/ucolor"
+    cargo test --locked
+}
+
+package() {
+    cd "$srcdir/ucolor"
+    make install CARGO_FLAGS=--locked PREFIX=/usr DESTDIR="$pkgdir"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

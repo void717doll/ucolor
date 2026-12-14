@@ -2,7 +2,7 @@
 
 # UColor
 
-Pick a screen color on Linux or macOS. Open UColor from your applications
+Pick a screen color on BSD, Linux, macOS, or Windows. Open UColor from your applications
 menu to copy the hex value, or run it in a terminal to print the value.
 
 UColor is a fork of [xcolor](https://github.com/Soft/xcolor), the X11 color
@@ -11,7 +11,7 @@ Existing `xcolor` scripts work with the same options and output formats.
 
 ```sh
 ucolor                     # print a hex color
-ucolor -clipboard         # copy without a trailing newline or terminal output
+ucolor -clipboard          # copy without a trailing newline or terminal output
 ucolor -n                  # print without a trailing newline
 xcolor -f rgb              # print rgb(255, 0, 100)
 ucolor -c '%{r},%{g},%{b}' # print 255,0,100
@@ -21,34 +21,43 @@ ucolor -c '%{r},%{g},%{b}' # print 255,0,100
 
 ## Install
 
-Download an artifact for your system from a successful
-[build](https://github.com/void717doll/ucolor/actions) and extract the artifact ZIP.
+Choose the file for your system from [Releases](https://github.com/void717doll/ucolor/releases).
+Use `i686` on 32-bit x86 systems. Linux packages also install the
+`xcolor` command and conflict with a separate xcolor package.
 
-- Debian or Ubuntu — run `sudo apt install ./ucolor_*.deb`.
-- Fedora — run `sudo dnf install ./ucolor-*.rpm`.
-- Other Linux distributions — extract the tarball and run `./usr/bin/ucolor`
-  from the extracted directory. Install the X11, XCB, X11-XCB and Xcursor runtime libraries.
-- macOS — unzip the macOS archive. Move UColor.app to Applications.
-  For scripts, keep the standalone `ucolor` and `xcolor` together on your PATH.
-  The app is signed locally and isn't notarized by Apple.
-
-The Linux packages include `xcolor` and conflict with a separate installation
-of that package. The tarball lets you try UColor without replacing it.
+- Debian or Ubuntu — run `sudo apt install ./ucolor*.deb`.
+- Fedora — run `sudo dnf install ./ucolor*.rpm`.
+- Arch — run `sudo pacman -U ./ucolor*.pkg.tar.zst`.
+- FreeBSD, OpenBSD, NetBSD, or DragonFly BSD — download the executable
+  matching your OS release and architecture. Rename it to `ucolor`,
+  run `chmod +x ucolor`, then run `./ucolor`. Install the X11, X11-XCB,
+  XCB, and Xcursor runtime libraries.
+- macOS — open the `.pkg` to install UColor.app and the command-line tools.
+  Builds target macOS 10.15 on Intel and 11 on Apple Silicon.
+  The installer is unsigned and the app is ad hoc signed and unnotarized.
+- Windows — save the x86 or x64 executable as `ucolor.exe`. Run
+  `.\ucolor.exe -clipboard` in PowerShell to copy the selected color.
 
 ## Desktop support
 
-- **Wayland** uses your desktop's PickColor portal through system Python 3
-  and PyGObject. Install a portal backend for your desktop. If the portal
-  fails, UColor tries `hyprpicker`. Clipboard output needs `wl-copy` from
-  `wl-clipboard`. Use `-s primary` if the compositor supports it.
-- **X11** uses the original xcolor picker. Set magnification with `-S`
-  (default 8) and preview width with `-P` (default 255 pixels).
-  Even widths round up to the next odd number. X11 also supports
-  `-s primary` and `-s secondary`.
-- **macOS** uses the system color sampler and copies to the general clipboard.
-  Builds target macOS 10.15 on Intel and 11 on Apple Silicon.
+The circular X11 magnifier highlights the center pixel on a grid.
+Set magnification with `-S` (default 8) and width with `-P` (default 255).
+Even widths round up to the next odd number.
 
-Wayland and macOS control their own previews. On Linux, set
+- **X11** supports `-s primary` and `-s secondary` as well as the clipboard.
+- **Wayland** uses GTK 3, Python 3, PyGObject, and Cairo to display a
+  desktop snapshot. UColor tries `grim` first, then the screenshot portal.
+  Your portal may save a screenshot in Pictures. If the preview is unavailable,
+  UColor tries the desktop's PickColor tool and then `hyprpicker`.
+  Clipboard output needs `wl-copy` from `wl-clipboard`. Use `-s primary`
+  if the compositor supports it.
+- **macOS** needs Screen Recording access for the circular preview. UColor
+  removes temporary snapshots after loading them. If capture fails, it tries
+  the system color sampler.
+- **Windows** uses the circular cursor over the desktop. Press Escape or
+  right-click to cancel.
+
+Fallback pickers control their own appearance. On BSD or Linux, set
 `XCOLOR_FOREGROUND=1` to keep the clipboard process in the foreground.
 A cancelled pick produces no color. Scripts can check for an empty result.
 
@@ -59,7 +68,11 @@ color=$(ucolor) || exit 1
 
 ## Build from source
 
-Install Rust with Cargo and Make. On macOS, install Xcode Command Line Tools.
+Install Rust with Cargo. On Windows, install the Visual Studio C++ build
+tools and run `cargo build --release --locked` to produce
+`target/release/xcolor.exe`.
+
+On Unix, install Make. On macOS, install Xcode Command Line Tools.
 On Debian or Ubuntu, install the build dependencies with
 `sudo apt install build-essential pkg-config python3 libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev`.
 On Fedora, install `gcc make pkgconf-pkg-config python3 libX11-devel libxcb-devel libXcursor-devel`.
@@ -71,10 +84,32 @@ make
 make install PREFIX="$HOME/.local"
 ```
 
-Run `make package` to write archives to `dist/`. On Linux, install
+Run `make package` to write packages to `dist/`. On Linux, install
 `dpkg-dev` and `rpm` on Debian or Ubuntu to build all formats.
 Use `make deb`, `make rpm` (requires `rpm-build` on Fedora), or
 `make tarball` for one format.
+
+On Arch, run `cd packaging/arch && makepkg -si` from the repository root.
+
+### BSD builds
+
+Use the system Make and install Rust, Python 3, pkg-config, and the X11,
+X11-XCB, XCB, and Xcursor libraries. On FreeBSD and DragonFly BSD, run
+`pkg install rust python3 pkgconf libX11 libxcb libXcursor` as root.
+On OpenBSD, install the X sets and run `pkg_add rust python`, choosing Python 3.
+On NetBSD, use the X sets and install Rust, Python 3, and pkgconf from
+pkgsrc. Make sure `python3` is on your PATH for the XCB build.
+
+Run `make package` to build a tarball for the current BSD release.
+Wayland support depends on the picker and clipboard tools available on your system.
+
+## Versioning
+
+To enable automatic patch bumps in a fresh clone, run
+`git config --local core.hooksPath .githooks`. The pre-commit hook updates
+Cargo and the Arch package together. Run **Draft release** in GitHub Actions
+to build packages and executables for a commit. The release title uses
+`ucolor: <short hash>`. Review the draft before publishing.
 
 ## Formatting
 

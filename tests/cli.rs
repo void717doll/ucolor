@@ -24,7 +24,9 @@ fn help_and_version_work_without_a_display() {
 
 #[test]
 fn invalid_arguments_leave_stdout_empty() {
-    let platform = if cfg!(target_os = "macos") {
+    let platform = if cfg!(windows) {
+        "Windows"
+    } else if cfg!(target_os = "macos") {
         "macOS"
     } else {
         "Wayland"
