@@ -94,9 +94,6 @@ static void updateLens(NSPanel *panel, NSBitmapImageRep *image, NSRect screen,
 }
 
 static int circle(double *rgb, NSInteger size, NSInteger sample) {
-    if (@available(macOS 11.0, *)) {
-        if (!CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess()) return -1;
-    }
     NSArray<NSScreen *> *screens = NSScreen.screens;
     NSArray<NSBitmapImageRep *> *images = snapshots(screens);
     if (!images.count) return -1;
@@ -135,33 +132,19 @@ static int circle(double *rgb, NSInteger size, NSInteger sample) {
 }
 
 int pick_color(double *rgb, size_t size, size_t sample) {
+    // Missing permission behaves like cancellation, before AppKit starts.
+    if (!CGPreflightScreenCaptureAccess()) return 0;
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
         __block int result = -1;
-        void (^finish)(void) = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            result = circle(rgb, size, sample);
             [app stop:nil];
             // stop: only takes effect after AppKit dispatches an event.
             [app postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined
                 location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0
                 context:nil subtype:0 data1:0 data2:0] atStart:YES];
-        };
-        dispatch_async(dispatch_get_main_queue(), ^{
-            result = circle(rgb, size, sample);
-            if (result >= 0) {
-                finish();
-                return;
-            }
-            [[NSColorSampler new] showSamplerWithSelectionHandler:^(NSColor *color) {
-                NSColor *sample = [color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-                if (!color) {
-                    result = 0;
-                } else if (sample) {
-                    [sample getRed:&rgb[0] green:&rgb[1] blue:&rgb[2] alpha:NULL];
-                    result = 1;
-                }
-                finish();
-            }];
         });
         [app run];
         return result;

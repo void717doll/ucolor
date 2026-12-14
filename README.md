@@ -51,13 +51,13 @@ Even widths round up to the next odd number.
   UColor tries the desktop's PickColor tool and then `hyprpicker`.
   Clipboard output needs `wl-copy` from `wl-clipboard`. Use `-s primary`
   if the compositor supports it.
-- **macOS** needs Screen Recording access for the circular preview. UColor
-  removes temporary snapshots after loading them. If capture fails, it tries
-  the system color sampler.
+- **macOS** exits silently until you grant Screen Recording access to
+  UColor or the terminal running it. UColor never asks for permission.
+  Once authorized, it removes temporary snapshots after loading them.
 - **Windows** uses the circular cursor over the desktop. Press Escape or
   right-click to cancel.
 
-Fallback pickers control their own appearance. On BSD or Linux, set
+Wayland fallback pickers control their own appearance. On BSD or Linux, set
 `XCOLOR_FOREGROUND=1` to keep the clipboard process in the foreground.
 A cancelled pick produces no color. Scripts can check for an empty result.
 

@@ -1,4 +1,7 @@
 // Exercise AppKit without capturing the desktop or displaying the panel.
+#import <AppKit/AppKit.h>
+#define CGPreflightScreenCaptureAccess() false
+#pragma clang poison CGRequestScreenCaptureAccess NSColorSampler
 #import "../src/macos.m"
 #include <assert.h>
 
@@ -11,6 +14,11 @@ void render_preview(const uint8_t *rgb, uint8_t *output, size_t size, size_t sam
 
 int main(void) {
     @autoreleasepool {
+        double untouched[] = {1, 2, 3};
+        assert(pick_color(untouched, 255, 31) == 0);
+        assert(NSApp == nil);
+        assert(untouched[0] == 1 && untouched[1] == 2 && untouched[2] == 3);
+
         [NSApplication sharedApplication];
         NSPanel *panel = lensPanel(255);
         assert(!panel.opaque && !panel.hasShadow);

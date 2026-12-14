@@ -18,8 +18,9 @@ or \fBXDG_SESSION_TYPE\fR is \fBwayland\fR.
 Otherwise it uses X11.
 Wayland uses GTK 3 and a screenshot from grim or the desktop portal.
 The portal may save the screenshot to disk.
-On macOS, the preview requires Screen Recording access.
-Fallback pickers on Wayland and macOS control their own appearance.
+On macOS, grant Screen Recording access before running UColor.
+Without it, UColor exits silently without prompting or modifying the clipboard.
+Wayland fallback pickers control their own appearance.
 The circular preview shows a magnified grid around the selected pixel.
 .SH OPTIONS
 .TP
