@@ -18,7 +18,11 @@ if ! command -v python3 >/dev/null; then
         fi
     done
 fi
-pkg-config --exists x11 xcursor
+set -x
+python3 --version
+pkg-config --print-errors --modversion x11 xcursor
+pkg-config --libs x11 xcursor
+cargo --version
 cargo test --locked
 make package CARGO_FLAGS=--locked
 tar -xzf dist/*.tar.gz -C "$work"

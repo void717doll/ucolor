@@ -27,11 +27,27 @@ jobs:
           prepare: |
             pkg_add -I rust "$(pkg_info -Q python | grep '^python-3\.' | tail -1)"
           run: sh .github/test-bsd.sh
+      - name: Fetch NetBSD X11 libraries and development files
+        if: matrix.os == 'NetBSD'
+        run: |
+          base=https://cdn.netbsd.org/pub/NetBSD/NetBSD-11.1/amd64/binary/sets
+          curl -fSL --retry 3 -O "$base/xbase.tar.xz" -O "$base/xcomp.tar.xz"
+          sha512sum --check <<'SUMS'
+          b977c87c7ed4b51c8faf4b2ee6758bb182bba89ff906bfead20c0936b8dfb5d679a46f22b8f0bc0c1b71ba4055049c3cf4c9512d7d21399115244f8b5e0d8542  xbase.tar.xz
+          756617fc6609dfa2e1f107ed9c44eb52896f7deef2b21ffed879436b971ffcfdf47e24c1284c571290012f714a1bc15cbc4dd143830c077223d036b6bda68ff5  xcomp.tar.xz
+          SUMS
       - uses: vmactions/netbsd-vm@v1
         if: matrix.os == 'NetBSD'
         with:
+          release: '11.1'
           prepare: /usr/sbin/pkg_add rust python312 pkgconf
-          run: sh .github/test-bsd.sh
+          run: |
+            set -ex
+            for archive in xbase.tar.xz xcomp.tar.xz; do
+              xz -dc "$archive" | tar -xf - -C / ./usr/X11R7
+            done
+            export RUSTFLAGS="-C link-arg=-Wl,-rpath,/usr/X11R7/lib"
+            sh .github/test-bsd.sh
       - uses: vmactions/dragonflybsd-vm@v1
         if: matrix.os == 'DragonFly'
         with:

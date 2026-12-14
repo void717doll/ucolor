@@ -17,12 +17,22 @@ test -n "$version"
 install -D -m644 LICENSE "$stage/usr/share/doc/ucolor/copyright"
 mkdir -p dist
 
+# The i686 Cargo build runs on an x86_64 host. Package tools otherwise
+# infer the host architecture independently of the executable.
+machine=$(uname -m)
+rpm_flags=(-bb --define "_topdir $work/rpm")
+if [[ ${CARGO_BUILD_TARGET:-} == i686-unknown-linux-gnu ]]; then
+    machine=i686
+    export DEB_HOST_ARCH=i386
+    rpm_flags+=(--target i686)
+fi
+
 if [[ $format == package || $format == tarball ]]; then
-    tar --owner=0 --group=0 -C "$stage" -czf "dist/ucolor-$version-linux-$(uname -m).tar.gz" usr
+    tar --owner=0 --group=0 -C "$stage" -czf "dist/ucolor-$version-linux-$machine.tar.gz" usr
 fi
 
 if [[ $format == package || $format == deb ]]; then
-    arch=$(dpkg-architecture -qDEB_HOST_ARCH)
+    arch=${DEB_HOST_ARCH:-$(dpkg-architecture -qDEB_HOST_ARCH)}
     mkdir "$work/debian" "$stage/DEBIAN"
     printf 'Source: ucolor\n\nPackage: ucolor\nArchitecture: any\n' > "$work/debian/control"
     deps=$(cd "$work" && dpkg-shlibdeps -O "$stage/usr/bin/xcolor")
@@ -66,6 +76,6 @@ cp -a "\$stage/usr" "%{buildroot}/"
 /usr/share/icons/hicolor/scalable/apps/ucolor.svg
 /usr/share/icons/hicolor/*/apps/xcolor.png
 SPEC
-    rpmbuild -bb --define "_topdir $work/rpm" "$work/ucolor.spec"
+    rpmbuild "${rpm_flags[@]}" "$work/ucolor.spec"
     cp "$work"/rpm/RPMS/*/*.rpm dist/
 fi
