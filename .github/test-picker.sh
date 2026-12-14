@@ -65,6 +65,6 @@ PY
 printf '#!/bin/sh\ncat > "$COPY_FILE"\n' > "$work/wl-copy"
 chmod +x "$work/grim" "$work/wl-copy"
 export PATH="$work:$PATH" COPY_FILE="$work/color" GDK_BACKEND=x11 WAYLAND_DISPLAY=wayland-test
-pick gtk -clipboard
+UCOLOR_DEBUG=1 pick gtk -clipboard
 test ! -s "$work/gtk"
 printf '#12ab34' | cmp - "$COPY_FILE"

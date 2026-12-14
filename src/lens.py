@@ -34,6 +34,7 @@ window.set_default_size(width, height)
 window.fullscreen()
 window.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_PRESS_MASK)
 position = None
+selected = None
 
 
 def layout():
@@ -47,11 +48,15 @@ def pixel(x, y):
     return pixels[offset:offset + 3]
 
 
-def move(widget, event):
-    global position
+def pointer_pixel(event):
     scale, left, top = layout()
     x, y = (event.x - left) / scale, (event.y - top) / scale
-    position = (int(x), int(y)) if 0 <= x < width and 0 <= y < height else None
+    return (int(x), int(y)) if 0 <= x < width and 0 <= y < height else None
+
+
+def move(widget, event):
+    global position
+    position = pointer_pixel(event)
     widget.queue_draw()
 
 
@@ -82,9 +87,10 @@ def draw(widget, context):
 
 
 def click(widget, event):
-    move(widget, event)
-    if event.button == 1 and position is not None:
-        print("#" + pixel(*position).hex(), flush=True)
+    global selected
+    point = pointer_pixel(event)
+    if event.button == 1 and point is not None:
+        selected = pixel(*point)
     Gtk.main_quit()
 
 
@@ -96,3 +102,6 @@ window.connect("destroy", lambda *_: Gtk.main_quit())
 window.show_all()
 window.get_window().set_cursor(Gdk.Cursor.new_for_display(window.get_display(), Gdk.CursorType.BLANK_CURSOR))
 Gtk.main()
+if selected is not None:
+    sys.stdout.buffer.write(b"#" + selected.hex().encode("ascii"))
+    sys.stdout.buffer.flush()

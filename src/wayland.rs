@@ -31,7 +31,11 @@ fn circle(python: &str, preview: Preview) -> Result<Option<ARGB>> {
         .arg(preview.sample.to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(if std::env::var_os("UCOLOR_DEBUG").is_some() {
+            Stdio::inherit()
+        } else {
+            Stdio::null()
+        })
         .spawn()?;
     let result = (|| -> Result<_> {
         let mut out = child.stdout.take().unwrap();
@@ -58,8 +62,15 @@ fn circle(python: &str, preview: Preview) -> Result<Option<ARGB>> {
     if result.is_err() {
         let _ = child.kill();
     }
-    ensure!(child.wait()?.success(), "GTK preview unavailable");
-    result
+    let status = child.wait()?;
+    let pick = result?;
+    // A complete color is final even if GTK fails during shutdown.
+    ensure!(
+        pick.is_some() || status.success(),
+        "GTK preview exited with {}",
+        status
+    );
+    Ok(pick)
 }
 
 pub fn pick(preview: Preview) -> Result<Option<ARGB>> {
@@ -68,9 +79,10 @@ pub fn pick(preview: Preview) -> Result<Option<ARGB>> {
     } else {
         "python3"
     };
-    if let Ok(pick) = circle(python, preview) {
-        return Ok(pick);
-    }
+    let preview_error = match circle(python, preview) {
+        Ok(pick) => return Ok(pick),
+        Err(err) => err,
+    };
     let portal = Command::new(python)
         .args(&["-I", "-c", include_str!("portal.py")])
         .output();
@@ -84,19 +96,23 @@ pub fn pick(preview: Preview) -> Result<Option<ARGB>> {
         Err(err) => format!("Could not run {}: {}", python, err),
     };
 
+    let reason = format!(
+        "GTK preview failed ({}). Wayland portal failed ({})",
+        preview_error, reason
+    );
     let output = Command::new("hyprpicker")
         .args(&["-n", "-f", "hex"])
         .stderr(Stdio::inherit())
         .output()
         .with_context(|| {
             format!(
-                "Wayland portal failed ({}). Install PyGObject and a PickColor portal or hyprpicker",
+                "{}. Install PyGObject and a PickColor portal or hyprpicker",
                 reason
             )
         })?;
     ensure!(
         output.status.success(),
-        "Wayland portal failed ({}). hyprpicker exited with {}",
+        "{}. hyprpicker exited with {}",
         reason,
         output.status
     );
