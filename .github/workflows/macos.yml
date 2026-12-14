@@ -2,6 +2,8 @@ name: macOS packages
 
 on:
   push:
+    branches-ignore: [master] # release.yml calls this workflow on master
+    tags: ["**"]
   pull_request:
   workflow_dispatch:
   workflow_call:

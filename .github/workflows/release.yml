@@ -1,6 +1,12 @@
 name: Draft release
 
-on: workflow_dispatch
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: draft-release-${{ github.sha }}
 
 permissions:
   contents: read
@@ -45,6 +51,13 @@ jobs:
             esac
             test ! -e "release/$name"
             cp "$file" "release/$name"
+          done
+          # Require each package family before opening the draft.
+          for suffix in exe deb rpm pkg pkg.tar.zst; do
+            compgen -G "release/*.$suffix" > /dev/null || {
+              echo "::error::Missing .$suffix release asset"
+              exit 1
+            }
           done
           gh release create "ucolor-$short" release/* --draft \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
