@@ -4,6 +4,9 @@
 
 Pick a screen color on Linux or macOS. Open UColor from your applications
 menu to copy the hex value, or run it in a terminal to print the value.
+
+UColor is a fork of [xcolor](https://github.com/Soft/xcolor), the X11 color
+picker by Samuel Laurén, Callum Osmotherly, and other contributors.
 Existing `xcolor` scripts work with the same options and output formats.
 
 ```sh
