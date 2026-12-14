@@ -44,7 +44,7 @@ Maintainer: ucolor contributors <void717doll@users.noreply.github.com>
 Section: graphics
 Priority: optional
 Conflicts: xcolor
-Depends: ${deps#shlibs:Depends=}, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, xdg-desktop-portal, wl-clipboard
+Depends: ${deps#shlibs:Depends=}, libgtk-3-0t64 | libgtk-3-0, xdg-desktop-portal, wl-clipboard
 Description: Pick screen colors on X11 or Wayland
  Print the selected color or copy it to the clipboard.
 CONTROL
@@ -59,7 +59,7 @@ Release: 1
 Summary: Pick screen colors on X11 or Wayland
 License: MIT
 Conflicts: xcolor
-Requires: python3-gobject, gtk3, xdg-desktop-portal, wl-clipboard
+Requires: gtk3, xdg-desktop-portal, wl-clipboard
 
 %description
 Print the selected color or copy it to the clipboard.

@@ -28,7 +28,7 @@ pick() {
         attempts=$((attempts + 1))
         sleep 0.2
         kill -0 "$pid" 2>/dev/null || break
-        if [ "$phase" = x11 ]; then
+        if [ "$phase" != gtk ]; then
             xdotool mousemove 220 220 click 1
         else
             if [ -z "$window" ]; then
@@ -51,20 +51,39 @@ xdotool mousemove 200 200
 pick x11
 grep -Eq '^#[0-9a-f]{6}$' "$work/x11"
 
+# Read the same pixel from the X11 selection after the picker has exited.
+pick x11-clipboard -clipboard
+test ! -s "$work/x11-clipboard"
+timeout 5 xclip -selection clipboard -out -target UTF8_STRING > "$work/selection"
+printf '%s' "$(cat "$work/x11")" | cmp - "$work/selection"
+
 # Exercise the real GTK UI with a known frame, without a compositor.
-cat > "$work/grim" <<'PY'
-#!/usr/bin/python3
-import gi
-gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import GdkPixbuf
-import sys
-image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 640, 480)
-image.fill(0x12ab34ff)
-sys.stdout.buffer.write(image.save_to_bufferv("png", [], [])[1])
-PY
+cat > "$work/grim" <<'SH'
+#!/bin/sh
+# A 640x480 PNG filled with #12ab34.
+base64 -d <<'PNG'
+iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgAQMAAAAPH06nAAAAA1BMVEUSqzTUn9tT
+AAAAPUlEQVR4nO3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAADgzwCX4AAB9Dl2RwAAAABJRU5ErkJggg==
+PNG
+SH
 printf '#!/bin/sh\ncat > "$COPY_FILE"\n' > "$work/wl-copy"
 chmod +x "$work/grim" "$work/wl-copy"
 export PATH="$work:$PATH" COPY_FILE="$work/color" GDK_BACKEND=x11 WAYLAND_DISPLAY=wayland-test
 UCOLOR_DEBUG=1 pick gtk -clipboard
 test ! -s "$work/gtk"
+printf '#12ab34' | cmp - "$COPY_FILE"
+
+# Without a display or session bus the last fallback still uses the same
+# formatter and clipboard path. A cancelled pick must leave the clipboard alone.
+cat > "$work/hyprpicker" <<'SHIM'
+#!/bin/sh
+printf '%s' "$PICK"
+SHIM
+chmod +x "$work/hyprpicker"
+export DISPLAY= DBUS_SESSION_BUS_ADDRESS="unix:path=$work/missing"
+PICK='#12ab34' target/release/xcolor -n -f rgb > "$work/rgb"
+printf 'rgb(18, 171, 52)' | cmp - "$work/rgb"
+PICK='' target/release/xcolor -clipboard > "$work/cancel"
+test ! -s "$work/cancel"
 printf '#12ab34' | cmp - "$COPY_FILE"

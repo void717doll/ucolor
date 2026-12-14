@@ -45,8 +45,8 @@ Set magnification with `-S` (default 8) and width with `-P` (default 255).
 Even widths round up to the next odd number.
 
 - **X11** supports `-s primary` and `-s secondary` as well as the clipboard.
-- **Wayland** uses GTK 3, Python 3, PyGObject, and Cairo to display a
-  desktop snapshot. UColor tries `grim` first, then the screenshot portal.
+- **Wayland** uses GTK 3 for the circular preview and GIO for desktop portals.
+  UColor captures the desktop with `grim` first, then tries the screenshot portal.
   Your portal may save a screenshot in Pictures. If the preview is unavailable,
   UColor tries the desktop's PickColor tool and then `hyprpicker`.
   Clipboard output needs `wl-copy` from `wl-clipboard`. Use `-s primary`
@@ -73,6 +73,7 @@ tools and run `cargo build --release --locked` to produce
 `target/release/xcolor.exe`.
 
 On Unix, install Make. On macOS, install Xcode Command Line Tools.
+On Linux and BSD, install Python 3 to build the XCB bindings. UColor runs without Python.
 On Debian or Ubuntu, install the build dependencies with
 `sudo apt install build-essential pkg-config python3 libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev`.
 On Fedora, install `gcc make pkgconf-pkg-config python3 libX11-devel libxcb-devel libXcursor-devel`.

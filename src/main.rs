@@ -5,15 +5,24 @@ mod color;
 mod draw;
 mod format;
 #[cfg(all(unix, not(target_os = "macos")))]
+mod gtk;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod library;
+#[cfg(all(unix, not(target_os = "macos")))]
 mod location;
+mod picker;
 mod pixel;
+#[cfg(any(windows, target_os = "macos"))]
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
-#[cfg_attr(all(unix, not(target_os = "macos")), path = "wayland.rs")]
 mod platform;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod portal;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod selection;
 mod util;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod wayland;
 
 use anyhow::Result;
 use clap::{value_t, ArgMatches, ErrorKind};
@@ -42,18 +51,6 @@ fn destination<'a>(args: &'a ArgMatches) -> Option<&'a str> {
     }
 }
 
-fn without_newline(text: &str) -> &str {
-    text.trim_end_matches(&['\r', '\n'][..])
-}
-
-fn print_color(text: &str, no_newline: bool) {
-    if no_newline {
-        print!("{}", without_newline(text));
-    } else {
-        println!("{}", text);
-    }
-}
-
 #[test]
 fn clipboard_output() {
     for flag in ["-clipboard", "--clipboard", "-s", "--selection"] {
@@ -62,8 +59,6 @@ fn clipboard_output() {
             .unwrap();
         assert_eq!(destination(&args), Some("clipboard"));
     }
-    assert_eq!(without_newline("#00ff80\r\n"), "#00ff80");
-    assert_eq!(without_newline("r\ng \n"), "r\ng ");
 }
 
 fn run(args: &ArgMatches) -> Result<()> {
@@ -100,120 +95,22 @@ fn run(args: &ArgMatches) -> Result<()> {
     if scale == 0 || preview_size == 0 {
         error("Scale and preview size must be positive");
     }
-    let selection = destination(args);
-    let no_newline = args.is_present("no-newline");
-
-    #[cfg(windows)]
-    {
-        if matches!(selection, Some("primary" | "secondary")) {
-            anyhow::bail!("Windows only supports the clipboard");
-        }
-        native(formatter, selection, no_newline, preview_size, scale)
-    }
+    let selection = destination(args).map(str::parse).transpose()?;
     #[cfg(target_os = "macos")]
-    {
-        let selection = selection.or_else(|| {
-            let exe = std::env::current_exe().ok()?;
-            exe.parent()?
-                .ends_with("Contents/MacOS")
-                .then_some("clipboard")
-        });
-        if matches!(selection, Some("primary" | "secondary")) {
-            anyhow::bail!("macOS only supports the clipboard");
-        }
-        native(formatter, selection, no_newline, preview_size, scale)
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        if std::env::var_os("WAYLAND_DISPLAY").map_or(false, |v| !v.is_empty())
-            || std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
-        {
-            if selection == Some("secondary") {
-                anyhow::bail!("Wayland does not support the secondary selection");
-            }
-            return native(formatter, selection, no_newline, preview_size, scale);
-        }
-        x11(formatter, selection, preview_size, scale, no_newline)
-    }
-}
+    let selection = selection.or_else(|| {
+        let exe = std::env::current_exe().ok()?;
+        exe.parent()?
+            .ends_with("Contents/MacOS")
+            .then_some(picker::Selection::Clipboard)
+    });
 
-fn native(
-    formatter: &dyn FormatColor,
-    selection: Option<&str>,
-    no_newline: bool,
-    size: u32,
-    scale: u32,
-) -> Result<()> {
-    let preview = draw::Preview::new(size, scale)?;
-    if let Some(color) = platform::pick(preview)? {
-        let output = formatter.format(color);
-        if let Some(target) = selection {
-            platform::copy(target, without_newline(&output))?;
-        } else {
-            print_color(&output, no_newline);
-        }
-    }
-    Ok(())
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn x11(
-    formatter: &dyn FormatColor,
-    selection: Option<&str>,
-    preview_size: u32,
-    scale: u32,
-    no_newline: bool,
-) -> Result<()> {
-    use crate::location::wait_for_location;
-    use crate::selection::{into_daemon, set_selection};
-    use nix::unistd::ForkResult;
-    use xcb::base::{Connection, EventQueueOwner};
-
-    if preview_size > i16::MAX as u32 {
-        anyhow::bail!("X11 preview width exceeds 32767 pixels");
-    }
-    let selection = selection.map(str::parse).transpose()?;
-    let background = std::env::var("XCOLOR_FOREGROUND").is_err();
-
-    let mut in_parent = true;
-
-    let (conn, screen) = Connection::connect_with_xlib_display()?;
-    // Xlib draws the cursor, but both the picker and selection loops read events via XCB.
-    conn.set_event_queue_owner(EventQueueOwner::Xcb);
-
-    {
-        let screen = conn
-            .get_setup()
-            .roots()
-            .nth(screen as usize)
-            .ok_or_else(|| anyhow::anyhow!("Could not find screen"))?;
-        let root = screen.root();
-
-        if let Some(color) = wait_for_location(&conn, &screen, preview_size, scale)? {
-            let output = formatter.format(color);
-
-            if let Some(selection) = selection {
-                if background {
-                    in_parent = match into_daemon()? {
-                        ForkResult::Parent { .. } => true,
-                        ForkResult::Child => false,
-                    }
-                }
-
-                if !(background && in_parent) {
-                    set_selection(&conn, root, &selection, without_newline(&output))?;
-                }
-            } else {
-                print_color(&output, no_newline);
-            }
-        }
-    }
-
-    if background && in_parent {
-        std::mem::forget(conn);
-    }
-
-    Ok(())
+    picker::Picker::desktop().run(
+        draw::Preview::new(preview_size, scale)?,
+        formatter,
+        selection,
+        args.is_present("no-newline"),
+        std::io::stdout(),
+    )
 }
 
 fn main() {

@@ -1,6 +1,6 @@
 use crate::color::ARGB;
 use crate::draw::Preview;
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use std::ptr::{copy_nonoverlapping, null, null_mut};
 use winapi::shared::windef::{HCURSOR, HWND, POINT};
 use winapi::um::dwmapi::DwmFlush;
@@ -170,7 +170,7 @@ pub fn pick(preview: Preview) -> Result<Option<ARGB>> {
     }
 }
 
-pub fn copy(_: &str, text: &str) -> Result<()> {
+pub fn copy(_: crate::picker::Selection, text: &str) -> Result<()> {
     let owner = Window::new()?;
     let data: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
     unsafe {
@@ -183,15 +183,29 @@ pub fn copy(_: &str, text: &str) -> Result<()> {
         }
         copy_nonoverlapping(data.as_ptr(), dest, data.len());
         GlobalUnlock(memory);
-        if OpenClipboard(owner.0) != 0 {
-            let ok = EmptyClipboard() != 0 && !SetClipboardData(CF_UNICODETEXT, memory).is_null();
-            CloseClipboard();
-            // Windows owns the allocation after SetClipboardData succeeds.
-            if ok {
-                return Ok(());
+        // Another application may hold the clipboard briefly after a click.
+        for attempt in 0..=5 {
+            if OpenClipboard(owner.0) != 0 {
+                let result = if EmptyClipboard() == 0 {
+                    Err(std::io::Error::last_os_error()).context("Could not clear the clipboard")
+                } else if SetClipboardData(CF_UNICODETEXT, memory).is_null() {
+                    Err(std::io::Error::last_os_error()).context("Could not set clipboard text")
+                } else {
+                    Ok(())
+                };
+                CloseClipboard();
+                // Windows owns the allocation only after SetClipboardData succeeds.
+                if result.is_err() {
+                    GlobalFree(memory);
+                }
+                return result;
+            }
+            if attempt < 5 {
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
+        let error = std::io::Error::last_os_error();
         GlobalFree(memory);
-        anyhow::bail!("Could not copy the color to the clipboard")
+        Err(error).context("Could not open the clipboard")
     }
 }

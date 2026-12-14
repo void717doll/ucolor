@@ -38,11 +38,7 @@ pub fn pick(preview: Preview) -> Result<Option<ARGB>> {
     }
 }
 
-pub fn copy(selection: &str, text: &str) -> Result<()> {
-    ensure!(
-        selection == "clipboard",
-        "macOS supports only the clipboard"
-    );
+pub fn copy(_: crate::picker::Selection, text: &str) -> Result<()> {
     // NSString copies the UTF-8 bytes before this call returns.
     let copied = unsafe { copy_color(text.as_ptr(), text.len()) };
     ensure!(copied != 0, "Could not write to the macOS clipboard");

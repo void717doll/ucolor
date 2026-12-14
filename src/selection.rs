@@ -1,18 +1,17 @@
-use anyhow::{anyhow, Error, Result};
+use crate::picker::Selection;
+use anyhow::{anyhow, Context, Result};
 use nix::unistd::{self, fork, ForkResult};
 use std::fs;
 use std::io;
 use std::os::unix::io::AsRawFd;
-use std::os::unix::io::IntoRawFd;
-use std::str::FromStr;
 use xcb::base as xbase;
 use xcb::base::Connection;
 use xcb::xproto;
 
 use crate::atoms;
 
-pub fn into_daemon() -> Result<ForkResult> {
-    match unsafe {fork()}? {
+fn into_daemon() -> Result<ForkResult> {
+    match unsafe { fork() }? {
         parent @ ForkResult::Parent { .. } => Ok(parent),
         child @ ForkResult::Child => {
             unistd::setsid()?;
@@ -20,36 +19,15 @@ pub fn into_daemon() -> Result<ForkResult> {
             let dev_null = fs::OpenOptions::new()
                 .read(true)
                 .write(true)
-                .open("/dev/null")?
-                .into_raw_fd();
+                .open("/dev/null")?;
             for fd in &[
                 io::stdin().as_raw_fd(),
                 io::stdout().as_raw_fd(),
                 io::stderr().as_raw_fd(),
             ] {
-                unistd::close(*fd)?;
-                unistd::dup2(dev_null, *fd)?;
+                unistd::dup2(dev_null.as_raw_fd(), *fd)?;
             }
             Ok(child)
-        }
-    }
-}
-
-pub enum Selection {
-    Primary,
-    Secondary,
-    Clipboard,
-}
-
-impl FromStr for Selection {
-    type Err = Error;
-
-    fn from_str(string: &str) -> Result<Selection, Self::Err> {
-        match string {
-            "primary" => Ok(Selection::Primary),
-            "secondary" => Ok(Selection::Secondary),
-            "clipboard" => Ok(Selection::Clipboard),
-            _ => Err(anyhow!("Invalid selection")),
         }
     }
 }
@@ -73,19 +51,23 @@ impl Selection {
 // that large. However, this assumption could of course fail with custom
 // templates.
 
-pub fn set_selection(
-    conn: &Connection,
-    root: xproto::Window,
-    selection: &Selection,
-    string: &str,
-) -> Result<()> {
+pub fn copy(selection: Selection, string: &str) -> Result<()> {
+    let (connection, index) =
+        Connection::connect(None).context("Cannot connect to the X11 clipboard")?;
+    let conn = &connection;
+    let root = conn
+        .get_setup()
+        .roots()
+        .nth(index as usize)
+        .ok_or_else(|| anyhow!("Could not find X11 screen"))?
+        .root();
     let selection = selection.to_atom(conn)?;
     let utf8_string = atoms::get(conn, "UTF8_STRING")?;
     let targets = atoms::get(conn, "TARGETS")?;
 
     let window = conn.generate_id();
 
-    xproto::create_window(
+    xproto::create_window_checked(
         conn,
         0,      // Depth
         window, // Window
@@ -102,7 +84,8 @@ pub fn set_selection(
     .request_check()?;
 
     // It would be better to use a real timestamp
-    xproto::set_selection_owner(conn, window, selection, xbase::CURRENT_TIME).request_check()?;
+    xproto::set_selection_owner_checked(conn, window, selection, xbase::CURRENT_TIME)
+        .request_check()?;
 
     if xproto::get_selection_owner(conn, selection)
         .get_reply()?
@@ -110,6 +93,15 @@ pub fn set_selection(
         != window
     {
         return Err(anyhow!("Could not take selection ownership"));
+    }
+
+    // Report ownership failures to the caller before detaching the selection owner.
+    if std::env::var_os("XCOLOR_FOREGROUND").is_none()
+        && matches!(into_daemon()?, ForkResult::Parent { .. })
+    {
+        // The daemon now owns the socket. Do not disconnect it from the parent.
+        std::mem::forget(connection);
+        return Ok(());
     }
 
     loop {
@@ -141,7 +133,7 @@ pub fn set_selection(
                             xproto::PROP_MODE_REPLACE as u8,
                             event.requestor(),
                             event.property(),
-                            target,
+                            xproto::ATOM_ATOM,
                             32,
                             &[targets, utf8_string],
                         )

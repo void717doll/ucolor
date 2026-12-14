@@ -107,7 +107,10 @@ pub struct Preview {
 impl Preview {
     pub fn new(size: u32, scale: u32) -> anyhow::Result<Self> {
         use crate::util::EnsureOdd;
-        anyhow::ensure!(size <= 2047, "Preview width exceeds 2047 pixels");
+        anyhow::ensure!(
+            size > 0 && scale > 0,
+            "Scale and preview size must be positive"
+        );
         let size = size.ensure_odd();
         Ok(Self {
             size: size as usize,

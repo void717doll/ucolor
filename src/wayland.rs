@@ -1,7 +1,9 @@
 use crate::color::ARGB;
 use crate::draw::Preview;
-use anyhow::{bail, ensure, Context, Result};
-use std::io::{Read, Write};
+use crate::picker::Selection;
+use crate::{gtk, portal};
+use anyhow::{ensure, Context, Result};
+use std::io::Write;
 use std::process::{Command, Stdio};
 
 fn parse_pick(output: &[u8]) -> Result<Option<ARGB>> {
@@ -18,115 +20,55 @@ fn parse_pick(output: &[u8]) -> Result<Option<ARGB>> {
     Ok(Some(ARGB::new(255, r, g, b)))
 }
 
-// The GTK helper sends S plus a square of RGB bytes for each frame,
-// then a hex color on click or EOF on cancellation.
-fn circle(python: &str, preview: Preview) -> Result<Option<ARGB>> {
-    let mut child = Command::new(python)
-        .args(&[
-            "-I",
-            "-c",
-            concat!(include_str!("portal.py"), "\n", include_str!("lens.py")),
-        ])
-        .arg(preview.size.to_string())
-        .arg(preview.sample.to_string())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(if std::env::var_os("UCOLOR_DEBUG").is_some() {
-            Stdio::inherit()
-        } else {
-            Stdio::null()
-        })
-        .spawn()?;
-    let result = (|| -> Result<_> {
-        let mut out = child.stdout.take().unwrap();
-        let mut input = child.stdin.take().unwrap();
-        let mut sample = vec![0; preview.sample * preview.sample * 3];
-        let mut tag = [0];
-        while out.read(&mut tag)? != 0 {
-            if tag[0] == b'#' {
-                let mut hex = [0; 6];
-                out.read_exact(&mut hex)?;
-                return parse_pick(&hex);
-            }
-            ensure!(tag[0] == b'S', "Invalid preview frame");
-            out.read_exact(&mut sample)?;
-            let mut rgba = Vec::with_capacity(preview.size * preview.size * 4);
-            for pixel in preview.render(&sample) {
-                let [a, r, g, b] = pixel.to_be_bytes();
-                rgba.extend_from_slice(&[r, g, b, a]);
-            }
-            input.write_all(&rgba)?;
-        }
-        Ok(None)
-    })();
-    if result.is_err() {
-        let _ = child.kill();
-    }
-    let status = child.wait()?;
-    let pick = result?;
-    // A complete color is final even if GTK fails during shutdown.
+fn helper(name: &str, args: &[&str]) -> Result<Vec<u8>> {
+    let output = Command::new(name)
+        .args(args)
+        .output()
+        .with_context(|| format!("Could not run {}", name))?;
     ensure!(
-        pick.is_some() || status.success(),
-        "GTK preview exited with {}",
-        status
+        output.status.success(),
+        "{} exited with {}. {}",
+        name,
+        output.status,
+        String::from_utf8_lossy(&output.stderr).trim()
     );
-    Ok(pick)
+    Ok(output.stdout)
+}
+
+fn capture() -> Result<Option<Vec<u8>>> {
+    let grim = helper("grim", &["-"]).and_then(|png| {
+        ensure!(!png.is_empty(), "grim returned no image");
+        Ok(Some(png))
+    });
+    grim.or_else(|err| {
+        portal::screenshot()
+            .with_context(|| format!("grim failed ({:#}). Portal screenshot failed", err))
+    })
 }
 
 pub fn pick(preview: Preview) -> Result<Option<ARGB>> {
-    let python = if cfg!(target_os = "linux") {
-        "/usr/bin/python3"
-    } else {
-        "python3"
-    };
-    let preview_error = match circle(python, preview) {
-        Ok(pick) => return Ok(pick),
-        Err(err) => err,
-    };
-    let portal = Command::new(python)
-        .args(&["-I", "-c", include_str!("portal.py")])
-        .output();
-    let reason = match portal {
-        Ok(output) if output.status.success() => return parse_pick(&output.stdout),
-        Ok(output) => String::from_utf8_lossy(&output.stderr)
-            .lines()
-            .last()
-            .unwrap_or("PickColor failed")
-            .to_owned(),
-        Err(err) => format!("Could not run {}: {}", python, err),
-    };
-
-    let reason = format!(
-        "GTK preview failed ({}). Wayland portal failed ({})",
-        preview_error, reason
-    );
-    let output = Command::new("hyprpicker")
-        .args(&["-n", "-f", "hex"])
-        .stderr(Stdio::inherit())
-        .output()
-        .with_context(|| {
-            format!(
-                "{}. Install PyGObject and a PickColor portal or hyprpicker",
-                reason
-            )
-        })?;
-    ensure!(
-        output.status.success(),
-        "{}. hyprpicker exited with {}",
-        reason,
-        output.status
-    );
-    parse_pick(&output.stdout)
+    // Cancellation is a successful result. Only backend errors permit fallback.
+    gtk::pick(preview, capture).or_else(|lens| {
+        if std::env::var_os("UCOLOR_DEBUG").is_some() {
+            eprintln!("Wayland preview failed: {:#}", lens);
+        }
+        portal::pick().or_else(|portal| {
+            helper("hyprpicker", &["-n", "-f", "hex"])
+                .and_then(|bytes| parse_pick(&bytes))
+                .with_context(|| {
+                    format!(
+                        "Wayland preview failed ({:#}). PickColor failed ({:#})",
+                        lens, portal
+                    )
+                })
+        })
+    })
 }
 
-pub fn copy(selection: &str, text: &str) -> Result<()> {
+pub fn copy(selection: Selection, text: &str) -> Result<()> {
     let mut command = Command::new("wl-copy");
-    match selection {
-        "clipboard" => (),
-        "primary" => {
-            command.arg("--primary");
-        }
-        _ => bail!("Wayland supports only clipboard and primary selections"),
+    if selection == Selection::Primary {
+        command.arg("--primary");
     }
     if std::env::var_os("XCOLOR_FOREGROUND").is_some() {
         command.arg("--foreground");

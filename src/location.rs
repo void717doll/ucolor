@@ -1,13 +1,12 @@
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, ensure, Result};
 use x11::xcursor::{XcursorImageCreate, XcursorImageDestroy, XcursorImageLoadCursor};
 use xcb::base as xbase;
 use xcb::base::Connection;
 use xcb::xproto;
 
 use crate::color::{self, ARGB};
-use crate::draw::draw_preview;
+use crate::draw::{draw_preview, Preview};
 use crate::pixel::PixelSquare;
-use crate::util::EnsureOdd;
 
 // Left mouse button
 const SELECTION_BUTTON: xproto::Button = 1;
@@ -82,14 +81,13 @@ fn get_window_rect_around_pointer(
     conn: &Connection,
     screen: &xproto::Screen,
     (pointer_x, pointer_y): (i16, i16),
-    preview_width: u32,
-    scale: u32,
+    preview: Preview,
 ) -> Result<(u16, Vec<ARGB>)> {
     let root = screen.root();
     let root_width = screen.width_in_pixels() as isize;
     let root_height = screen.height_in_pixels() as isize;
 
-    let size = ((preview_width / scale) as isize).ensure_odd();
+    let size = preview.sample as isize;
 
     // the top left coordinates of the rect: make sure they don't go offscreen
     let mut x = (pointer_x as isize) - (size / 2);
@@ -138,8 +136,7 @@ fn get_window_rect_around_pointer(
 fn create_new_cursor(
     conn: &Connection,
     screen: &xproto::Screen,
-    preview_width: u32,
-    scale: u32,
+    preview: Preview,
     point: Option<(i16, i16)>,
 ) -> Result<u32> {
     let point = match point {
@@ -151,22 +148,38 @@ fn create_new_cursor(
         }
     };
 
-    let (w, p) = get_window_rect_around_pointer(conn, screen, point, preview_width, scale)?;
+    let (w, p) = get_window_rect_around_pointer(conn, screen, point, preview)?;
     let pixels = PixelSquare::new(&p[..], w.into());
-    create_new_xcursor(conn, &pixels, preview_width)
+    create_new_xcursor(conn, &pixels, preview.size as u32)
 }
 
-pub fn wait_for_location(
+pub fn pick(preview: Preview) -> Result<Option<ARGB>> {
+    // xcb 0.9 assumes XOpenDisplay succeeded. Check before asking for its connection.
+    let (conn, index) = unsafe {
+        let display = x11::xlib::XOpenDisplay(std::ptr::null());
+        ensure!(!display.is_null(), "Cannot open X11 display. Check DISPLAY");
+        let index = x11::xlib::XDefaultScreen(display);
+        (Connection::new_from_xlib_display(display), index)
+    };
+    // Xlib creates cursors but XCB reads the pointer events.
+    conn.set_event_queue_owner(xbase::EventQueueOwner::Xcb);
+    let screen = conn
+        .get_setup()
+        .roots()
+        .nth(index as usize)
+        .ok_or_else(|| anyhow!("Could not find X11 screen"))?;
+    wait_for_location(&conn, &screen, preview)
+}
+
+fn wait_for_location(
     conn: &Connection,
     screen: &xproto::Screen,
-    preview_width: u32,
-    scale: u32,
+    preview: Preview,
 ) -> Result<Option<ARGB>> {
     let root = screen.root();
-    let preview_width = preview_width.ensure_odd();
 
     // grab the cursor to listen to all of its events
-    let mut cursor = create_new_cursor(conn, screen, preview_width, scale, None)?;
+    let mut cursor = create_new_cursor(conn, screen, preview, None)?;
     grab_pointer(conn, root, cursor)?;
 
     let result = loop {
@@ -193,8 +206,7 @@ pub fn wait_for_location(
                     let new_cursor = create_new_cursor(
                         conn,
                         screen,
-                        preview_width,
-                        scale,
+                        preview,
                         Some((event.root_x(), event.root_y())),
                     )?;
                     update_cursor(conn, new_cursor)?;
@@ -205,7 +217,7 @@ pub fn wait_for_location(
                 _ => {}
             }
         } else {
-            break None;
+            return Err(anyhow!("Lost connection to the X11 display"));
         }
     };
 
