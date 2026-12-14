@@ -39,25 +39,43 @@ jobs:
           set -euo pipefail
           short=${GITHUB_SHA:0:7}
           mkdir release
-          for file in builds/ucolor-*/*; do
-            target=$(basename "$(dirname "$file")")
-            case "$file" in
-              *.tar.gz) continue ;;
-              *.pkg.tar.zst) name="$target-$short.pkg.tar.zst" ;;
-              *.deb|*.rpm|*.pkg|*.exe) name="$target-$short.${file##*.}" ;;
-              */ucolor-FreeBSD-*|*/ucolor-OpenBSD-*|*/ucolor-NetBSD-*|*/ucolor-DragonFly-*)
-                name="$(basename "$file")-$short" ;;
-              *) exit 1 ;;
+          find builds -type f -print
+          while IFS= read -r -d '' file; do
+            target=${file#builds/}
+            target=${target%%/*}
+            base=${file##*/}
+            case "$base" in
+              ucolor-debug-*.pkg.tar.zst|*.tar.gz) continue ;;
+              ucolor-*.pkg.tar.zst) name="$target-$short.pkg.tar.zst" ;;
+              *.deb|*.rpm|*.pkg|ucolor.exe) name="$target-$short.${base##*.}" ;;
+              ucolor-FreeBSD-*|ucolor-OpenBSD-*|ucolor-NetBSD-*|ucolor-DragonFly-*)
+                name="$base-$short" ;;
+              *) echo "Skipping non-release file $file"; continue ;;
             esac
-            test ! -e "release/$name"
-            cp "$file" "release/$name"
-          done
-          # Require each package family before opening the draft.
-          for suffix in exe deb rpm pkg pkg.tar.zst; do
-            compgen -G "release/*.$suffix" > /dev/null || {
-              echo "::error::Missing .$suffix release asset"
+            if [[ -e "release/$name" ]]; then
+              echo "::error::Duplicate release asset $name from $file"
               exit 1
-            }
+            fi
+            cp "$file" "release/$name"
+          done < <(find builds/ucolor-* -type f -print0)
+
+          # Check every build in the platform matrices before creating the draft.
+          shopt -s nullglob
+          require_assets() {
+            local expected=$1 pattern=$2
+            local files=(release/$pattern)
+            if (( ${#files[@]} != expected )); then
+              echo "::error::Expected $expected assets matching $pattern, found ${#files[@]}"
+              exit 1
+            fi
+          }
+          require_assets 2 '*.exe'
+          require_assets 9 '*.deb'
+          require_assets 5 '*.rpm'
+          require_assets 2 '*.pkg'
+          require_assets 1 '*.pkg.tar.zst'
+          for os in FreeBSD OpenBSD NetBSD DragonFly; do
+            require_assets 1 "ucolor-$os-*-$short"
           done
           gh release create "ucolor-$short" release/* --draft \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
