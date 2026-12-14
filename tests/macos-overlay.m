@@ -1,0 +1,38 @@
+// Exercise AppKit without capturing the desktop or displaying the panel.
+#import "../src/macos.m"
+#include <assert.h>
+
+// Rust tests cover the full circle. A single opaque pixel tests the AppKit boundary.
+void render_preview(const uint8_t *rgb, uint8_t *output, size_t size, size_t sample) {
+    memset(output, 0, size * size * sizeof(*output));
+    size_t center = (size * size / 2) * 4;
+    output[center] = output[center + 3] = 255;
+}
+
+int main(void) {
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        NSPanel *panel = lensPanel(255);
+        assert(!panel.opaque && !panel.hasShadow);
+        assert(panel.backgroundColor.alphaComponent == 0);
+        assert(panel.styleMask & NSWindowStyleMaskNonactivatingPanel);
+        assert(panel.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces);
+        assert(NSEqualSizes(panel.frame.size, NSMakeSize(255, 255)));
+        NSBitmapImageRep *image = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+            pixelsWide:32 pixelsHigh:32 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+            isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:128 bitsPerPixel:32];
+        memset(image.bitmapData, 255, 4096);
+        memset(image.bitmapData + 15 * image.bytesPerRow + 16 * 4, 0, 3);
+        double color[3];
+        NSRect display = NSMakeRect(-800, 0, 800, 600);
+        updateLens(panel, image, display, NSMakePoint(-400, 300), 3, color);
+        assert(color[0] == 0 && color[1] == 0 && color[2] == 0);
+        NSImageView *view = (NSImageView *)panel.contentView;
+        NSBitmapImageRep *lens = (NSBitmapImageRep *)view.image.representations.firstObject;
+        assert(lens.pixelsWide == 255 && lens.pixelsHigh == 255);
+        assert([lens colorAtX:0 y:0].alphaComponent == 0);
+        assert([lens colorAtX:127 y:127].alphaComponent == 1);
+        [panel close];
+    }
+    return 0;
+}

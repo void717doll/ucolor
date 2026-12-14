@@ -13,10 +13,16 @@ fn channel(value: f64) -> u8 {
 
 // Both buffers are owned by the AppKit view for the duration of this call.
 #[no_mangle]
-unsafe extern "C" fn render_preview(rgb: *const u8, output: *mut u32, size: usize, sample: usize) {
+unsafe extern "C" fn render_preview(rgb: *const u8, output: *mut u8, size: usize, sample: usize) {
     let input = std::slice::from_raw_parts(rgb, sample * sample * 3);
-    let pixels = Preview { size, sample }.render(input);
-    std::ptr::copy_nonoverlapping(pixels.as_ptr(), output, pixels.len());
+    let rgba = std::slice::from_raw_parts_mut(output, size * size * 4);
+    for (dest, argb) in rgba
+        .chunks_exact_mut(4)
+        .zip(Preview { size, sample }.render(input))
+    {
+        let [a, r, g, b] = argb.to_be_bytes();
+        dest.copy_from_slice(&[r, g, b, a]);
+    }
 }
 
 pub fn pick(preview: Preview) -> Result<Option<ARGB>> {
@@ -49,4 +55,13 @@ fn rounds_and_clamps_srgb() {
         [-0.1, 0.0, 0.5, 1.0, 1.1].map(channel),
         [0, 0, 128, 255, 255]
     );
+}
+
+#[test]
+fn appkit_lens_has_clear_corners_and_an_opaque_center() {
+    let rgb = [18, 171, 52];
+    let mut rgba = [0; 9 * 9 * 4];
+    unsafe { render_preview(rgb.as_ptr(), rgba.as_mut_ptr(), 9, 1) };
+    assert_eq!(&rgba[..4], &[0, 0, 0, 0]);
+    assert_eq!(&rgba[160..164], &[18, 171, 52, 255]);
 }
